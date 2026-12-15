@@ -1,0 +1,78 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import morgan from "morgan";
+import cookieParser from "cookie-parser";
+import mongoose from "mongoose";
+
+import { env } from "./config/env.js";
+import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
+import errorMiddleware from "./middleware/errorMiddleware.js";
+
+const app = express();
+
+// Security middleware
+app.use(helmet());
+
+// Cross-origin resource sharing
+app.use(
+  cors({
+    origin: env.CLIENT_URL,
+    credentials: true,
+  }),
+);
+
+// Request body parsers
+app.use(express.json({ limit: "1mb" }));
+
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: "1mb",
+  }),
+);
+
+// Cookie parser
+app.use(cookieParser());
+
+// HTTP request logger
+if (env.NODE_ENV === "development") {
+  app.use(morgan("dev"));
+}
+
+// Root endpoint
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Welcome to the WorkSync API.",
+    application: "WorkSync",
+  });
+});
+
+// API health endpoint
+app.get("/api/v1/health", (req, res) => {
+  const isDatabaseConnected = mongoose.connection.readyState === 1;
+
+  return res.status(isDatabaseConnected ? 200 : 503).json({
+    success: isDatabaseConnected,
+    message: isDatabaseConnected
+      ? "WorkSync API is running successfully."
+      : "WorkSync database is unavailable.",
+    data: {
+      application: "WorkSync",
+      environment: env.NODE_ENV,
+      database: isDatabaseConnected ? "connected" : "disconnected",
+      timestamp: new Date().toISOString(),
+    },
+  });
+});
+
+// API routes will be registered here.
+
+// Handle unknown routes
+app.use(notFoundMiddleware);
+
+// Centralized error handling
+app.use(errorMiddleware);
+
+export default app;
