@@ -6,8 +6,11 @@ import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 
 import { env } from "./config/env.js";
+import authRoutes from "./routes/authRoutes.js";
+
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
+import { generalRateLimiter } from "./middleware/rateLimitMiddleware.js";
 
 const app = express();
 
@@ -67,7 +70,11 @@ app.get("/api/v1/health", (req, res) => {
   });
 });
 
-// API routes will be registered here.
+// API rate limiting
+app.use("/api/v1", generalRateLimiter);
+
+// API routes
+app.use("/api/v1/auth", authRoutes);
 
 // Handle unknown routes
 app.use(notFoundMiddleware);
