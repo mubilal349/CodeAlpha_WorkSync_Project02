@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
+import jwt from "jsonwebtoken";
 
 import app from "../src/app.js";
 import User from "../src/models/User.js";
@@ -11,7 +12,8 @@ describe("WorkSync Authentication API", () => {
     password: "TestPassword123",
   };
 
-  let accessToken;
+  const createToken = (payload, options = {}) =>
+    jwt.sign(payload, process.env.JWT_SECRET, options);
 
   // Registration
   describe("POST /api/v1/auth/register", () => {
@@ -25,10 +27,7 @@ describe("WorkSync Authentication API", () => {
       expect(response.body.data.user.email).toBe(testUser.email);
       expect(response.body.data.user.name).toBe(testUser.name);
       expect(response.body.data.accessToken).toBeDefined();
-
       expect(response.body.data.user.password).toBeUndefined();
-
-      accessToken = response.body.data.accessToken;
     });
 
     it("should reject duplicate email registration", async () => {
@@ -69,8 +68,6 @@ describe("WorkSync Authentication API", () => {
       expect(response.body.data.accessToken).toBeDefined();
       expect(response.body.data.user.email).toBe(testUser.email);
       expect(response.body.data.user.password).toBeUndefined();
-
-      accessToken = response.body.data.accessToken;
     });
 
     it("should reject an incorrect password", async () => {
@@ -133,5 +130,80 @@ describe("WorkSync Authentication API", () => {
       expect(response.status).toBe(401);
       expect(response.body.success).toBe(false);
     });
+
+    it("should reject a token with a missing user ID", async () => {
+      const token = createToken({ role: "user" });
+
+      const response = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(401);
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toBe("Invalid authentication token.");
+    });
+
+    it("should reject a token with an invalid MongoDB user ID", async () => {
+      const token = createToken({ id: "invalid-user-id" });
+
+      const response = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(401);
+      expect(response.body.success).toBe(false);
+      expect(response.body.message).toBe("Invalid authentication token.");
+    });
+
+    it("should reject an expired token", async () => {
+      const token = createToken(
+        { id: "507f1f77bcf86cd799439011" },
+        { expiresIn: -1 },
+      );
+
+      const response = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(401);
+      expect(response.body.success).toBe(false);
+    });
+
+    it("should reject a token belonging to a deleted user", async () => {
+      const token = createToken({
+        id: "507f1f77bcf86cd799439011",
+      });
+
+      const response = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(401);
+      expect(response.body.success).toBe(false);
+    });
+
+    it.each(["suspended", "deactivated"])(
+      "should reject a %s account",
+      async (status) => {
+        const user = await User.create({
+          ...testUser,
+          status,
+        });
+
+        const token = createToken({
+          id: user._id.toString(),
+        });
+
+        const response = await request(app)
+          .get("/api/v1/auth/me")
+          .set("Authorization", `Bearer ${token}`);
+
+        expect(response.status).toBe(403);
+        expect(response.body.success).toBe(false);
+        expect(response.body.message).toBe(
+          "Your account is currently unavailable.",
+        );
+      },
+    );
   });
 });
