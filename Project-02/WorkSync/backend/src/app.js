@@ -12,6 +12,7 @@ import authRoutes from "./routes/authRoutes.js";
 import workspaceRoutes from "./routes/workspaceRoutes.js";
 import invitationRoutes from "./routes/invitationRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
+import boardRoutes from "./routes/boardRoutes.js";
 
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
@@ -89,6 +90,12 @@ app.use("/api/v1/invitations", invitationRoutes);
 
 // API Projects routes
 app.use("/api/v1/projects", projectRoutes);
+
+// API Boards routes
+app.use(
+  "/api/v1/workspaces/:workspaceId/projects/:projectId/board",
+  boardRoutes,
+);
 
 // Handle unknown routes
 app.use(notFoundMiddleware);
