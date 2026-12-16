@@ -11,6 +11,7 @@ import { env } from "./config/env.js";
 import authRoutes from "./routes/authRoutes.js";
 import workspaceRoutes from "./routes/workspaceRoutes.js";
 import invitationRoutes from "./routes/invitationRoutes.js";
+import projectRoutes from "./routes/projectRoutes.js";
 
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
@@ -85,6 +86,9 @@ app.use("/api/v1/workspaces", workspaceRoutes);
 
 // API Invitation routes
 app.use("/api/v1/invitations", invitationRoutes);
+
+// API Projects routes
+app.use("/api/v1/projects", projectRoutes);
 
 // Handle unknown routes
 app.use(notFoundMiddleware);
