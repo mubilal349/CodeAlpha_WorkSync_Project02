@@ -6,6 +6,29 @@ import WorkspaceMember from "../models/WorkspaceMember.js";
 import ApiError from "../utils/ApiError.js";
 import generateSlug from "../utils/generateSlug.js";
 
+const getActiveWorkspaceMembership = async (workspaceId, userId) => {
+  const workspace = await Workspace.findOne({
+    _id: workspaceId,
+    status: "active",
+  });
+
+  if (!workspace) {
+    throw new ApiError(404, "Workspace not found.");
+  }
+
+  const membership = await WorkspaceMember.findOne({
+    workspace: workspaceId,
+    user: userId,
+    status: "active",
+  });
+
+  if (!membership) {
+    throw new ApiError(403, "You do not have access to this workspace.");
+  }
+
+  return { workspace, membership };
+};
+
 const createWorkspace = async (userId, { name, description = "" }) => {
   const session = await mongoose.startSession();
 
@@ -23,14 +46,7 @@ const createWorkspace = async (userId, { name, description = "" }) => {
       }
 
       const [workspace] = await Workspace.create(
-        [
-          {
-            name,
-            slug,
-            description,
-            owner: userId,
-          },
-        ],
+        [{ name, slug, description, owner: userId }],
         { session },
       );
 
@@ -80,24 +96,12 @@ const getUserWorkspaces = async (userId) => {
 };
 
 const getWorkspaceById = async (workspaceId, userId) => {
-  const membership = await WorkspaceMember.findOne({
-    workspace: workspaceId,
-    user: userId,
-    status: "active",
-  });
+  const { workspace, membership } = await getActiveWorkspaceMembership(
+    workspaceId,
+    userId,
+  );
 
-  if (!membership) {
-    throw new ApiError(403, "You do not have access to this workspace.");
-  }
-
-  const workspace = await Workspace.findOne({
-    _id: workspaceId,
-    status: "active",
-  }).populate("owner", "name email avatar");
-
-  if (!workspace) {
-    throw new ApiError(404, "Workspace not found.");
-  }
+  await workspace.populate("owner", "name email avatar");
 
   return {
     ...workspace.toObject(),
@@ -106,30 +110,16 @@ const getWorkspaceById = async (workspaceId, userId) => {
 };
 
 const updateWorkspace = async (workspaceId, userId, updateData) => {
-  const membership = await WorkspaceMember.findOne({
-    workspace: workspaceId,
-    user: userId,
-    status: "active",
-  });
-
-  if (!membership) {
-    throw new ApiError(403, "You do not have access to this workspace.");
-  }
+  const { workspace, membership } = await getActiveWorkspaceMembership(
+    workspaceId,
+    userId,
+  );
 
   if (!["owner", "admin"].includes(membership.role)) {
     throw new ApiError(
       403,
       "Only workspace owners and admins can update workspace settings.",
     );
-  }
-
-  const workspace = await Workspace.findOne({
-    _id: workspaceId,
-    status: "active",
-  });
-
-  if (!workspace) {
-    throw new ApiError(404, "Workspace not found.");
   }
 
   if (updateData.name) {
@@ -166,15 +156,10 @@ const updateWorkspace = async (workspaceId, userId, updateData) => {
 };
 
 const deleteWorkspace = async (workspaceId, userId) => {
-  const membership = await WorkspaceMember.findOne({
-    workspace: workspaceId,
-    user: userId,
-    status: "active",
-  });
-
-  if (!membership) {
-    throw new ApiError(403, "You do not have access to this workspace.");
-  }
+  const { workspace, membership } = await getActiveWorkspaceMembership(
+    workspaceId,
+    userId,
+  );
 
   if (membership.role !== "owner") {
     throw new ApiError(
@@ -183,19 +168,103 @@ const deleteWorkspace = async (workspaceId, userId) => {
     );
   }
 
-  const workspace = await Workspace.findOne({
-    _id: workspaceId,
-    status: "active",
-  });
-
-  if (!workspace) {
-    throw new ApiError(404, "Workspace not found.");
-  }
-
   workspace.status = "deleted";
   await workspace.save();
 
   return workspace;
+};
+
+// Get all active members of a workspace.
+const getWorkspaceMembers = async (workspaceId, userId) => {
+  await getActiveWorkspaceMembership(workspaceId, userId);
+
+  return WorkspaceMember.find({
+    workspace: workspaceId,
+    status: "active",
+  })
+    .populate("user", "name email avatar")
+    .sort({ joinedAt: 1 });
+};
+
+// Update a workspace member's role.
+const updateWorkspaceMemberRole = async (
+  workspaceId,
+  memberId,
+  userId,
+  newRole,
+) => {
+  const { workspace, membership: actor } = await getActiveWorkspaceMembership(
+    workspaceId,
+    userId,
+  );
+
+  const target = await WorkspaceMember.findOne({
+    _id: memberId,
+    workspace: workspaceId,
+    status: "active",
+  });
+
+  if (!target) {
+    throw new ApiError(404, "Workspace member not found.");
+  }
+
+  if (target.role === "owner" || target.user.equals(workspace.owner)) {
+    throw new ApiError(403, "The workspace owner's role cannot be changed.");
+  }
+
+  if (actor.role === "admin" && target.role !== "member") {
+    throw new ApiError(403, "Admins can only manage regular members.");
+  }
+
+  if (!["owner", "admin"].includes(actor.role)) {
+    throw new ApiError(
+      403,
+      "You do not have permission to change member roles.",
+    );
+  }
+
+  target.role = newRole;
+  await target.save();
+
+  return target.populate("user", "name email avatar");
+};
+
+// Remove a member from a workspace.
+const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
+  const { workspace, membership: actor } = await getActiveWorkspaceMembership(
+    workspaceId,
+    userId,
+  );
+
+  const target = await WorkspaceMember.findOne({
+    _id: memberId,
+    workspace: workspaceId,
+    status: "active",
+  });
+
+  if (!target) {
+    throw new ApiError(404, "Workspace member not found.");
+  }
+
+  if (target.role === "owner" || target.user.equals(workspace.owner)) {
+    throw new ApiError(403, "The workspace owner cannot be removed.");
+  }
+
+  if (actor.role === "admin" && target.role !== "member") {
+    throw new ApiError(403, "Admins can only remove regular members.");
+  }
+
+  if (!["owner", "admin"].includes(actor.role)) {
+    throw new ApiError(
+      403,
+      "You do not have permission to remove workspace members.",
+    );
+  }
+
+  target.status = "removed";
+  await target.save();
+
+  return target;
 };
 
 const workspaceService = {
@@ -204,6 +273,9 @@ const workspaceService = {
   getWorkspaceById,
   updateWorkspace,
   deleteWorkspace,
+  getWorkspaceMembers,
+  updateWorkspaceMemberRole,
+  removeWorkspaceMember,
 };
 
 export default workspaceService;

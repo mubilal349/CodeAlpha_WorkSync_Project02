@@ -27,10 +27,8 @@ const getUserWorkspaces = asyncHandler(async (req, res) => {
 });
 
 const getWorkspaceById = asyncHandler(async (req, res) => {
-  const { workspaceId } = req.validated.params;
-
   const workspace = await workspaceService.getWorkspaceById(
-    workspaceId,
+    req.validated.params.workspaceId,
     req.user.id,
   );
 
@@ -40,13 +38,10 @@ const getWorkspaceById = asyncHandler(async (req, res) => {
 });
 
 const updateWorkspace = asyncHandler(async (req, res) => {
-  const { workspaceId } = req.validated.params;
-  const updateData = req.validated.body;
-
   const workspace = await workspaceService.updateWorkspace(
-    workspaceId,
+    req.validated.params.workspaceId,
     req.user.id,
-    updateData,
+    req.validated.body,
   );
 
   return res
@@ -55,13 +50,70 @@ const updateWorkspace = asyncHandler(async (req, res) => {
 });
 
 const deleteWorkspace = asyncHandler(async (req, res) => {
-  const { workspaceId } = req.validated.params;
-
-  await workspaceService.deleteWorkspace(workspaceId, req.user.id);
+  await workspaceService.deleteWorkspace(
+    req.validated.params.workspaceId,
+    req.user.id,
+  );
 
   return res
     .status(200)
     .json(new ApiResponse(200, null, "Workspace deleted successfully."));
+});
+
+// Get workspace members.
+const getWorkspaceMembers = asyncHandler(async (req, res) => {
+  const members = await workspaceService.getWorkspaceMembers(
+    req.validated.params.workspaceId,
+    req.user.id,
+  );
+
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        members,
+        "Workspace members retrieved successfully.",
+      ),
+    );
+});
+
+// Update a member's workspace role.
+const updateWorkspaceMemberRole = asyncHandler(async (req, res) => {
+  const { workspaceId, memberId } = req.validated.params;
+  const { role } = req.validated.body;
+
+  const member = await workspaceService.updateWorkspaceMemberRole(
+    workspaceId,
+    memberId,
+    req.user.id,
+    role,
+  );
+
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        member,
+        "Workspace member role updated successfully.",
+      ),
+    );
+});
+
+// Remove a member from a workspace.
+const removeWorkspaceMember = asyncHandler(async (req, res) => {
+  const { workspaceId, memberId } = req.validated.params;
+
+  await workspaceService.removeWorkspaceMember(
+    workspaceId,
+    memberId,
+    req.user.id,
+  );
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, null, "Workspace member removed successfully."));
 });
 
 const workspaceController = {
@@ -70,6 +122,9 @@ const workspaceController = {
   getWorkspaceById,
   updateWorkspace,
   deleteWorkspace,
+  getWorkspaceMembers,
+  updateWorkspaceMemberRole,
+  removeWorkspaceMember,
 };
 
 export default workspaceController;

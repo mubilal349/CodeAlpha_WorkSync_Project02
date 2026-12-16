@@ -9,6 +9,8 @@ import {
   createWorkspaceSchema,
   updateWorkspaceSchema,
   workspaceIdSchema,
+  updateWorkspaceMemberRoleSchema,
+  workspaceMemberIdSchema,
 } from "../validators/workspaceValidator.js";
 
 const router = Router();
@@ -45,6 +47,27 @@ router.delete(
   "/:workspaceId",
   validateMiddleware(workspaceIdSchema),
   workspaceController.deleteWorkspace,
+);
+
+// Get all active members of a workspace.
+router.get(
+  "/:workspaceId/members",
+  validateMiddleware(workspaceIdSchema),
+  workspaceController.getWorkspaceMembers,
+);
+
+// Update a workspace member's role.
+router.patch(
+  "/:workspaceId/members/:memberId",
+  validateMiddleware(updateWorkspaceMemberRoleSchema),
+  workspaceController.updateWorkspaceMemberRole,
+);
+
+// Remove a member from a workspace.
+router.delete(
+  "/:workspaceId/members/:memberId",
+  validateMiddleware(workspaceMemberIdSchema),
+  workspaceController.removeWorkspaceMember,
 );
 
 export default router;
