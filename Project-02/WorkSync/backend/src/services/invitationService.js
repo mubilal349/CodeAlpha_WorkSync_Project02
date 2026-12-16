@@ -5,6 +5,8 @@ import Invitation from "../models/Invitation.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
 import User from "../models/User.js";
+import { createNotification } from "./notificationService.js";
+import { NOTIFICATION_TYPES } from "../constants/notifications.js";
 
 import ApiError from "../utils/ApiError.js";
 import { createActivityLog } from "./activityLogService.js";
@@ -285,6 +287,28 @@ const acceptInvitation = async (userId, userEmail, token) => {
         invitedBy: acceptedMembership.invitedBy,
       },
     });
+
+    const inviterId = currentInvitation.invitedBy?.toString();
+
+    if (inviterId && inviterId !== userId.toString()) {
+      try {
+        await createNotification({
+          recipient: inviterId,
+          sender: userId,
+          workspace: acceptedWorkspaceId,
+          type: NOTIFICATION_TYPES.WORKSPACE_MEMBER_ADDED,
+          title: "Workspace invitation accepted",
+          message: `A new member joined "${acceptedWorkspaceName}".`,
+          link: `/workspaces/${acceptedWorkspaceId}`,
+          metadata: {
+            memberId: userId,
+            role: acceptedRole,
+          },
+        });
+      } catch (error) {
+        console.error("Failed to create invitation acceptance notification.");
+      }
+    }
 
     return acceptedMembership;
   } finally {

@@ -4,6 +4,8 @@ import Project from "../models/Project.js";
 import ProjectMember from "../models/ProjectMember.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
+import { createNotifications } from "./notificationService.js";
+import { NOTIFICATION_TYPES } from "../constants/notifications.js";
 
 import ApiError from "../utils/ApiError.js";
 import { createActivityLog } from "./activityLogService.js";
@@ -325,6 +327,7 @@ const getTaskById = async (workspaceId, projectId, taskId, userId) => {
 };
 
 // Update task details.
+
 const updateTask = async (
   workspaceId,
   projectId,
@@ -401,6 +404,35 @@ const updateTask = async (
         changedFields,
       },
     });
+
+    const notifications = [];
+
+    for (const assigneeId of task.assignees) {
+      if (assigneeId.toString() === userId.toString()) continue;
+
+      notifications.push({
+        recipient: assigneeId,
+        sender: userId,
+        workspace: workspaceId,
+        project: projectId,
+        task: task._id,
+        type: NOTIFICATION_TYPES.TASK_UPDATED,
+        title: "Task updated",
+        message: `"${task.title}" was updated: ${changedFields.join(", ")}.`,
+        link: `/workspaces/${workspaceId}/projects/${projectId}/tasks/${task._id}`,
+        metadata: {
+          changedFields,
+        },
+      });
+    }
+
+    if (notifications.length > 0) {
+      try {
+        await createNotifications(notifications);
+      } catch (error) {
+        console.error("Failed to create task update notifications.");
+      }
+    }
   }
 
   return populateTask(Task.findById(task._id));
@@ -444,7 +476,6 @@ const moveTask = async (
     targetTasks.length,
   );
 
-  // Remove the task's old position when moving between columns.
   if (!isSameColumn) {
     await Task.updateMany(
       {
@@ -458,7 +489,6 @@ const moveTask = async (
     );
   }
 
-  // Shift destination tasks to make room.
   await Task.updateMany(
     {
       workspace: workspaceId,
@@ -480,11 +510,12 @@ const moveTask = async (
 
   await task.save();
 
-  if (
+  const taskWasMoved =
     previousColumnId !== targetColumnId ||
     previousOrder !== targetOrder ||
-    previousStatus !== task.status
-  ) {
+    previousStatus !== task.status;
+
+  if (taskWasMoved) {
     await recordTaskActivity({
       workspaceId,
       projectId,
@@ -503,6 +534,38 @@ const moveTask = async (
         newStatus: task.status,
       },
     });
+
+    const notifications = [];
+
+    for (const assigneeId of task.assignees) {
+      if (assigneeId.toString() === userId.toString()) continue;
+
+      notifications.push({
+        recipient: assigneeId,
+        sender: userId,
+        workspace: workspaceId,
+        project: projectId,
+        task: task._id,
+        type: NOTIFICATION_TYPES.TASK_MOVED,
+        title: "Task moved",
+        message: `"${task.title}" was moved to "${targetColumn.name}".`,
+        link: `/workspaces/${workspaceId}/projects/${projectId}/tasks/${task._id}`,
+        metadata: {
+          previousColumnId,
+          newColumnId: targetColumn._id,
+          previousStatus,
+          newStatus: task.status,
+        },
+      });
+    }
+
+    if (notifications.length > 0) {
+      try {
+        await createNotifications(notifications);
+      } catch (error) {
+        console.error("Failed to create task movement notifications.");
+      }
+    }
   }
 
   return populateTask(Task.findById(task._id));
@@ -532,9 +595,11 @@ const assignTask = async (
 
   const previousAssignees = task.assignees.map(String);
 
+  const newAssignees = assignees.map(String);
+
   const hasChanged =
-    previousAssignees.length !== assignees.length ||
-    !previousAssignees.every((id) => assignees.includes(id));
+    previousAssignees.length !== newAssignees.length ||
+    !previousAssignees.every((id) => newAssignees.includes(id));
 
   task.assignees = assignees;
 
@@ -555,9 +620,68 @@ const assignTask = async (
           : `removed all assignees from task "${task.title}"`,
       metadata: {
         previousAssignees,
-        newAssignees: assignees,
+        newAssignees,
       },
     });
+
+    const newlyAssigned = newAssignees.filter(
+      (id) => !previousAssignees.includes(id),
+    );
+
+    const removedAssignees = previousAssignees.filter(
+      (id) => !newAssignees.includes(id),
+    );
+
+    const notifications = [];
+
+    for (const assigneeId of newlyAssigned) {
+      if (assigneeId === userId.toString()) continue;
+
+      notifications.push({
+        recipient: assigneeId,
+        sender: userId,
+        workspace: workspaceId,
+        project: projectId,
+        task: task._id,
+        type: NOTIFICATION_TYPES.TASK_ASSIGNED,
+        title: "New task assigned",
+        message: `You have been assigned to "${task.title}".`,
+        link: `/workspaces/${workspaceId}/projects/${projectId}/tasks/${task._id}`,
+        metadata: {
+          taskTitle: task.title,
+        },
+      });
+    }
+
+    for (const assigneeId of removedAssignees) {
+      if (assigneeId === userId.toString()) continue;
+
+      notifications.push({
+        recipient: assigneeId,
+        sender: userId,
+        workspace: workspaceId,
+        project: projectId,
+        task: task._id,
+        type: NOTIFICATION_TYPES.TASK_UNASSIGNED,
+        title: "Task assignment removed",
+        message: `You are no longer assigned to "${task.title}".`,
+        link: `/workspaces/${workspaceId}/projects/${projectId}/tasks/${task._id}`,
+        metadata: {
+          taskTitle: task.title,
+        },
+      });
+    }
+
+    if (notifications.length > 0) {
+      try {
+        await createNotifications(notifications);
+      } catch (error) {
+        console.error(
+          "Failed to create task assignment notifications:",
+          error.message,
+        );
+      }
+    }
   }
 
   return populateTask(Task.findById(task._id));

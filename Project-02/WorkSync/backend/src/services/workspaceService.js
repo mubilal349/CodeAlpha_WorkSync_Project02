@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
 
+import { createNotification } from "./notificationService.js";
+import { NOTIFICATION_TYPES } from "../constants/notifications.js";
+
 import ApiError from "../utils/ApiError.js";
 import generateSlug from "../utils/generateSlug.js";
 import { createActivityLog } from "./activityLogService.js";
@@ -269,6 +272,10 @@ const updateWorkspaceMemberRole = async (
 
   const previousRole = target.role;
 
+  if (previousRole === newRole) {
+    return target.populate("user", "name email avatar");
+  }
+
   target.role = newRole;
   await target.save();
 
@@ -286,9 +293,30 @@ const updateWorkspaceMemberRole = async (
     },
   });
 
+  if (!target.user.equals(userId)) {
+    try {
+      await createNotification({
+        recipient: target.user,
+        sender: userId,
+        workspace: workspace._id,
+        type: NOTIFICATION_TYPES.WORKSPACE_ROLE_UPDATED,
+        title: "Workspace role updated",
+        message: `Your workspace role changed from ${previousRole} to ${newRole}.`,
+        link: `/workspaces/${workspace._id}`,
+        metadata: {
+          previousRole,
+          newRole,
+        },
+      });
+    } catch (error) {
+      console.error("Failed to create workspace role notification.");
+    }
+  }
+
   return target.populate("user", "name email avatar");
 };
 
+// Remove a member from a workspace.
 // Remove a member from a workspace.
 const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
   const { workspace, membership: actor } = await getActiveWorkspaceMembership(
@@ -340,9 +368,28 @@ const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
     },
   });
 
+  if (!removedUserId.equals(userId)) {
+    try {
+      await createNotification({
+        recipient: removedUserId,
+        sender: userId,
+        workspace: workspace._id,
+        type: NOTIFICATION_TYPES.WORKSPACE_MEMBER_REMOVED,
+        title: "Removed from workspace",
+        message: `Your membership in "${workspace.name}" has been removed.`,
+        link: `/workspaces/${workspace._id}`,
+        metadata: {
+          previousRole: removedRole,
+          memberId: removedUserId,
+        },
+      });
+    } catch (error) {
+      console.error("Failed to create workspace removal notification.");
+    }
+  }
+
   return target;
 };
-
 const workspaceService = {
   createWorkspace,
   getUserWorkspaces,

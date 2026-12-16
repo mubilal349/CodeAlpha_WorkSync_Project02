@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import app from "./app.js";
 import connectDB from "./config/database.js";
 import { env } from "./config/env.js";
+import { initializeSocket } from "./sockets/index.js";
 
 const server = http.createServer(app);
 
@@ -12,6 +13,9 @@ let isShuttingDown = false;
 const startServer = async () => {
   try {
     await connectDB();
+
+    // Initialize Socket.IO after the database connection succeeds.
+    initializeSocket(server);
 
     server.on("error", (error) => {
       console.error("WorkSync server error:", error.message);
@@ -37,6 +41,7 @@ const startServer = async () => {
       console.log(`Port: ${env.PORT}`);
       console.log(`URL: http://localhost:${env.PORT}`);
       console.log(`Health: http://localhost:${env.PORT}/api/v1/health`);
+      console.log("Socket.IO: Enabled");
       console.log("---------------------------------------");
     });
   } catch (error) {

@@ -4,6 +4,8 @@ import Project from "../models/Project.js";
 import ProjectMember from "../models/ProjectMember.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
+import { createNotifications } from "./notificationService.js";
+import { NOTIFICATION_TYPES } from "../constants/notifications.js";
 
 import ApiError from "../utils/ApiError.js";
 import { createActivityLog } from "./activityLogService.js";
@@ -109,6 +111,7 @@ const populateComment = (query) => {
 };
 
 // Create a comment.
+// Create a comment and notify the task's other assignees.
 const createComment = async (
   workspaceId,
   projectId,
@@ -118,7 +121,7 @@ const createComment = async (
 ) => {
   await getProjectAccess(workspaceId, projectId, userId);
 
-  await getActiveTask(workspaceId, projectId, taskId);
+  const task = await getActiveTask(workspaceId, projectId, taskId);
 
   const comment = await Comment.create({
     workspace: workspaceId,
@@ -138,6 +141,32 @@ const createComment = async (
     entityId: comment._id,
     description: "Added a comment to a task.",
   });
+
+  const notifications = task.assignees
+    .map((assigneeId) => assigneeId.toString())
+    .filter((assigneeId) => assigneeId !== userId.toString())
+    .map((assigneeId) => ({
+      recipient: assigneeId,
+      sender: userId,
+      workspace: workspaceId,
+      project: projectId,
+      task: taskId,
+      type: NOTIFICATION_TYPES.COMMENT_ADDED,
+      title: "New task comment",
+      message: `A new comment was added to "${task.title}".`,
+      link: `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}`,
+      metadata: {
+        commentId: comment._id,
+      },
+    }));
+
+  if (notifications.length > 0) {
+    try {
+      await createNotifications(notifications);
+    } catch (error) {
+      console.error("Failed to create comment notifications.");
+    }
+  }
 
   return populateComment(Comment.findById(comment._id));
 };

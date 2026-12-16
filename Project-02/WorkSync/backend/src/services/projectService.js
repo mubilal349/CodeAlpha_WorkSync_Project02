@@ -5,6 +5,8 @@ import ProjectMember from "../models/ProjectMember.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
 import User from "../models/User.js";
+import { createNotification } from "./notificationService.js";
+import { NOTIFICATION_TYPES } from "../constants/notifications.js";
 
 import ApiError from "../utils/ApiError.js";
 import generateSlug from "../utils/generateSlug.js";
@@ -308,6 +310,7 @@ const getProjectMembers = async (workspaceId, projectId, userId) => {
 };
 
 // Add a workspace member to a project.
+// Add a workspace member to a project and notify them.
 const addProjectMember = async (
   workspaceId,
   projectId,
@@ -389,12 +392,32 @@ const addProjectMember = async (
     },
   });
 
+  try {
+    await createNotification({
+      recipient: targetUserId,
+      sender: userId,
+      workspace: workspaceId,
+      project: projectId,
+      type: NOTIFICATION_TYPES.PROJECT_MEMBER_ADDED,
+      title: "Added to a project",
+      message: `You have been added to a project as a ${role}.`,
+      link: `/workspaces/${workspaceId}/projects/${projectId}`,
+      metadata: {
+        role,
+        memberId: projectMembership._id,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to create project member notification.");
+  }
+
   return ProjectMember.findById(projectMembership._id)
     .populate("user", "name email avatar")
     .populate("addedBy", "name email");
 };
 
 // Update a project member's role.
+// Update a project member's role and notify them.
 const updateProjectMemberRole = async (
   workspaceId,
   projectId,
@@ -440,6 +463,12 @@ const updateProjectMemberRole = async (
 
   const previousRole = targetMembership.role;
 
+  if (previousRole === newRole) {
+    return ProjectMember.findById(targetMembership._id)
+      .populate("user", "name email avatar")
+      .populate("addedBy", "name email");
+  }
+
   targetMembership.role = newRole;
   await targetMembership.save();
 
@@ -458,12 +487,32 @@ const updateProjectMemberRole = async (
     },
   });
 
+  try {
+    await createNotification({
+      recipient: targetMembership.user,
+      sender: userId,
+      workspace: workspaceId,
+      project: projectId,
+      type: NOTIFICATION_TYPES.PROJECT_ROLE_UPDATED,
+      title: "Project role updated",
+      message: `Your project role changed from ${previousRole} to ${newRole}.`,
+      link: `/workspaces/${workspaceId}/projects/${projectId}`,
+      metadata: {
+        previousRole,
+        newRole,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to create project role notification.");
+  }
+
   return ProjectMember.findById(targetMembership._id)
     .populate("user", "name email avatar")
     .populate("addedBy", "name email");
 };
 
 // Remove a project member.
+// Remove a project member and notify them.
 const removeProjectMember = async (
   workspaceId,
   projectId,
@@ -522,6 +571,25 @@ const removeProjectMember = async (
       role: removedRole,
     },
   });
+
+  try {
+    await createNotification({
+      recipient: removedUserId,
+      sender: userId,
+      workspace: workspaceId,
+      project: projectId,
+      type: NOTIFICATION_TYPES.PROJECT_MEMBER_REMOVED,
+      title: "Removed from a project",
+      message: "Your membership in a project has been removed.",
+      link: `/workspaces/${workspaceId}/projects/${projectId}`,
+      metadata: {
+        previousRole: removedRole,
+        memberId: targetMembership._id,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to create project removal notification.");
+  }
 
   return targetMembership;
 };
