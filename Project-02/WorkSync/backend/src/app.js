@@ -15,6 +15,7 @@ import projectRoutes from "./routes/projectRoutes.js";
 import boardRoutes from "./routes/boardRoutes.js";
 import taskRoutes from "./routes/taskRoutes.js";
 import commentRoutes from "./routes/commentRoutes.js";
+import activityLogRoutes from "./routes/activityLogRoutes.js";
 
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
@@ -110,6 +111,9 @@ app.use(
   "/api/v1/workspaces/:workspaceId/projects/:projectId/tasks/:taskId/comments",
   commentRoutes,
 );
+
+// API ActivityLog routes
+app.use("/api/v1/workspaces/:workspaceId/activity", activityLogRoutes);
 
 // Handle unknown routes
 app.use(notFoundMiddleware);
