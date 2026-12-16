@@ -1,0 +1,587 @@
+import Task from "../models/Task.js";
+import Board from "../models/Board.js";
+import Project from "../models/Project.js";
+import ProjectMember from "../models/ProjectMember.js";
+import Workspace from "../models/Workspace.js";
+import WorkspaceMember from "../models/WorkspaceMember.js";
+import User from "../models/User.js";
+
+import ApiError from "../utils/ApiError.js";
+
+const getProjectAccess = async (workspaceId, projectId, userId) => {
+  const workspace = await Workspace.findOne({
+    _id: workspaceId,
+    status: "active",
+  });
+
+  if (!workspace) {
+    throw new ApiError(404, "Workspace not found.");
+  }
+
+  const workspaceMembership = await WorkspaceMember.findOne({
+    workspace: workspaceId,
+    user: userId,
+    status: "active",
+  });
+
+  if (!workspaceMembership) {
+    throw new ApiError(403, "You do not have access to this workspace.");
+  }
+
+  const project = await Project.findOne({
+    _id: projectId,
+    workspace: workspaceId,
+  });
+
+  if (!project) {
+    throw new ApiError(404, "Project not found.");
+  }
+
+  const projectMembership = await ProjectMember.findOne({
+    project: projectId,
+    user: userId,
+    status: "active",
+  });
+
+  const hasWorkspaceAdminAccess = ["owner", "admin"].includes(
+    workspaceMembership.role,
+  );
+
+  if (!projectMembership && !hasWorkspaceAdminAccess) {
+    throw new ApiError(403, "You do not have access to this project.");
+  }
+
+  return {
+    workspace,
+    project,
+    workspaceMembership,
+    projectMembership,
+    hasWorkspaceAdminAccess,
+  };
+};
+
+const canManageTasks = (access) => {
+  return (
+    access.hasWorkspaceAdminAccess ||
+    ["manager", "contributor"].includes(access.projectMembership?.role)
+  );
+};
+
+const getBoard = async (workspaceId, projectId) => {
+  const board = await Board.findOne({
+    workspace: workspaceId,
+    project: projectId,
+  });
+
+  if (!board) {
+    throw new ApiError(404, "Board not found for this project.");
+  }
+
+  return board;
+};
+
+const getColumn = (board, columnId) => {
+  const column = board.columns.id(columnId);
+
+  if (!column) {
+    throw new ApiError(404, "Board column not found.");
+  }
+
+  return column;
+};
+
+const getTask = async (workspaceId, projectId, taskId) => {
+  const task = await Task.findOne({
+    _id: taskId,
+    workspace: workspaceId,
+    project: projectId,
+    isArchived: false,
+  });
+
+  if (!task) {
+    throw new ApiError(404, "Task not found.");
+  }
+
+  return task;
+};
+
+const populateTask = (query) => {
+  return query
+    .populate("assignees", "name email avatar")
+    .populate("createdBy", "name email avatar");
+};
+
+const getStatusFromColumn = (column) => {
+  const name = column.name.toLowerCase().trim();
+
+  if (["done", "completed", "complete"].includes(name)) {
+    return "done";
+  }
+
+  if (
+    ["in progress", "in-progress", "doing", "in development"].includes(name)
+  ) {
+    return "in_progress";
+  }
+
+  return "todo";
+};
+
+const validateAssignees = async (workspaceId, projectId, assigneeIds = []) => {
+  const uniqueIds = [...new Set(assigneeIds.map(String))];
+
+  if (uniqueIds.length !== assigneeIds.length) {
+    throw new ApiError(400, "Duplicate assignees are not allowed.");
+  }
+
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const projectMembers = await ProjectMember.find({
+    project: projectId,
+    user: { $in: uniqueIds },
+    status: "active",
+  }).select("user");
+
+  if (projectMembers.length !== uniqueIds.length) {
+    throw new ApiError(
+      400,
+      "All assignees must be active members of this project.",
+    );
+  }
+
+  const activeWorkspaceMembers = await WorkspaceMember.countDocuments({
+    workspace: workspaceId,
+    user: { $in: uniqueIds },
+    status: "active",
+  });
+
+  if (activeWorkspaceMembers !== uniqueIds.length) {
+    throw new ApiError(400, "All assignees must be active workspace members.");
+  }
+
+  return uniqueIds;
+};
+
+// Create a task.
+const createTask = async (workspaceId, projectId, userId, taskData) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!canManageTasks(access)) {
+    throw new ApiError(403, "You do not have permission to create tasks.");
+  }
+
+  const board = await getBoard(workspaceId, projectId);
+  const column = getColumn(board, taskData.columnId);
+
+  const assignees = await validateAssignees(
+    workspaceId,
+    projectId,
+    taskData.assignees || [],
+  );
+
+  const order =
+    taskData.order ??
+    (await Task.countDocuments({
+      project: projectId,
+      column: column._id,
+      isArchived: false,
+    }));
+
+  const task = await Task.create({
+    workspace: workspaceId,
+    project: projectId,
+    board: board._id,
+    column: column._id,
+    title: taskData.title,
+    description: taskData.description || "",
+    priority: taskData.priority || "medium",
+    status: taskData.status || getStatusFromColumn(column),
+    assignees,
+    startDate: taskData.startDate ?? null,
+    dueDate: taskData.dueDate ?? null,
+    order,
+    createdBy: userId,
+  });
+
+  return populateTask(Task.findById(task._id));
+};
+
+// Get all tasks in a project with filters and pagination.
+const getProjectTasks = async (
+  workspaceId,
+  projectId,
+  userId,
+  filters = {},
+) => {
+  await getProjectAccess(workspaceId, projectId, userId);
+
+  const board = await getBoard(workspaceId, projectId);
+
+  const {
+    columnId,
+    assigneeId,
+    priority,
+    status,
+    search,
+    page = 1,
+    limit = 20,
+  } = filters;
+
+  const query = {
+    workspace: workspaceId,
+    project: projectId,
+    board: board._id,
+    isArchived: false,
+  };
+
+  if (columnId) {
+    getColumn(board, columnId);
+    query.column = columnId;
+  }
+
+  if (assigneeId) {
+    query.assignees = assigneeId;
+  }
+
+  if (priority) {
+    query.priority = priority;
+  }
+
+  if (status) {
+    query.status = status;
+  }
+
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    query.title = {
+      $regex: escapedSearch,
+      $options: "i",
+    };
+  }
+
+  const currentPage = Number(page);
+  const pageSize = Number(limit);
+  const skip = (currentPage - 1) * pageSize;
+
+  const [tasks, total] = await Promise.all([
+    populateTask(
+      Task.find(query)
+        .sort({ column: 1, order: 1, createdAt: 1 })
+        .skip(skip)
+        .limit(pageSize),
+    ),
+    Task.countDocuments(query),
+  ]);
+
+  return {
+    tasks,
+    pagination: {
+      total,
+      page: currentPage,
+      limit: pageSize,
+      totalPages: Math.ceil(total / pageSize),
+      hasNextPage: skip + tasks.length < total,
+      hasPreviousPage: currentPage > 1,
+    },
+  };
+};
+
+// Get a single task.
+const getTaskById = async (workspaceId, projectId, taskId, userId) => {
+  await getProjectAccess(workspaceId, projectId, userId);
+
+  const task = await getTask(workspaceId, projectId, taskId);
+
+  return populateTask(Task.findById(task._id));
+};
+
+// Update task details.
+const updateTask = async (
+  workspaceId,
+  projectId,
+  taskId,
+  userId,
+  updateData,
+) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!canManageTasks(access)) {
+    throw new ApiError(403, "You do not have permission to update tasks.");
+  }
+
+  const task = await getTask(workspaceId, projectId, taskId);
+
+  const nextStartDate =
+    updateData.startDate !== undefined ? updateData.startDate : task.startDate;
+
+  const nextDueDate =
+    updateData.dueDate !== undefined ? updateData.dueDate : task.dueDate;
+
+  if (
+    nextStartDate &&
+    nextDueDate &&
+    new Date(nextDueDate) < new Date(nextStartDate)
+  ) {
+    throw new ApiError(
+      400,
+      "Task due date cannot be earlier than its start date.",
+    );
+  }
+
+  const allowedFields = [
+    "title",
+    "description",
+    "priority",
+    "status",
+    "startDate",
+    "dueDate",
+  ];
+
+  for (const field of allowedFields) {
+    if (updateData[field] !== undefined) {
+      task[field] = updateData[field];
+    }
+  }
+
+  if (updateData.status !== undefined) {
+    task.completedAt =
+      updateData.status === "done" ? task.completedAt || new Date() : null;
+  }
+
+  await task.save();
+
+  return populateTask(Task.findById(task._id));
+};
+
+// Move a task to another board column.
+
+const moveTask = async (
+  workspaceId,
+  projectId,
+  taskId,
+  userId,
+  { columnId, order },
+) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!canManageTasks(access)) {
+    throw new ApiError(403, "You do not have permission to move tasks.");
+  }
+
+  const board = await getBoard(workspaceId, projectId);
+  const targetColumn = getColumn(board, columnId);
+  const task = await getTask(workspaceId, projectId, taskId);
+
+  const previousColumnId = task.column.toString();
+  const targetColumnId = targetColumn._id.toString();
+  const isSameColumn = previousColumnId === targetColumnId;
+
+  const targetTasks = await Task.find({
+    workspace: workspaceId,
+    project: projectId,
+    column: targetColumn._id,
+    isArchived: false,
+    _id: { $ne: task._id },
+  }).sort({ order: 1, createdAt: 1 });
+
+  const targetOrder = Math.min(
+    Math.max(order ?? targetTasks.length, 0),
+    targetTasks.length,
+  );
+
+  // Remove the task's old position when moving between columns.
+  if (!isSameColumn) {
+    await Task.updateMany(
+      {
+        workspace: workspaceId,
+        project: projectId,
+        column: task.column,
+        isArchived: false,
+        order: { $gt: task.order },
+      },
+      { $inc: { order: -1 } },
+    );
+  }
+
+  // Shift destination tasks to make room.
+  await Task.updateMany(
+    {
+      workspace: workspaceId,
+      project: projectId,
+      column: targetColumn._id,
+      isArchived: false,
+      _id: { $ne: task._id },
+      order: { $gte: targetOrder },
+    },
+    { $inc: { order: 1 } },
+  );
+
+  task.column = targetColumn._id;
+  task.order = targetOrder;
+  task.status = getStatusFromColumn(targetColumn);
+
+  task.completedAt =
+    task.status === "done" ? task.completedAt || new Date() : null;
+
+  await task.save();
+
+  return populateTask(Task.findById(task._id));
+};
+
+// Assign or replace task assignees.
+const assignTask = async (
+  workspaceId,
+  projectId,
+  taskId,
+  userId,
+  assigneeIds,
+) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!canManageTasks(access)) {
+    throw new ApiError(403, "You do not have permission to assign tasks.");
+  }
+
+  const task = await getTask(workspaceId, projectId, taskId);
+
+  const assignees = await validateAssignees(
+    workspaceId,
+    projectId,
+    assigneeIds,
+  );
+
+  task.assignees = assignees;
+
+  await task.save();
+
+  return populateTask(Task.findById(task._id));
+};
+
+// Reorder tasks within a board column.
+const reorderTasks = async (
+  workspaceId,
+  projectId,
+  userId,
+  columnId,
+  tasks,
+) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!canManageTasks(access)) {
+    throw new ApiError(403, "You do not have permission to reorder tasks.");
+  }
+
+  const board = await getBoard(workspaceId, projectId);
+  const column = getColumn(board, columnId);
+
+  const existingTasks = await Task.find({
+    workspace: workspaceId,
+    project: projectId,
+    board: board._id,
+    column: column._id,
+    isArchived: false,
+  }).select("_id");
+
+  if (existingTasks.length !== tasks.length) {
+    throw new ApiError(
+      400,
+      "The reorder request must include every active task in this column.",
+    );
+  }
+
+  const requestedIds = tasks.map((item) => item.taskId);
+
+  if (new Set(requestedIds).size !== requestedIds.length) {
+    throw new ApiError(400, "Duplicate task IDs are not allowed.");
+  }
+
+  const existingIds = existingTasks.map((task) => task._id.toString());
+
+  if (!requestedIds.every((id) => existingIds.includes(id))) {
+    throw new ApiError(400, "The reorder request contains an invalid task ID.");
+  }
+
+  const orderValues = tasks.map((item) => item.order);
+
+  if (new Set(orderValues).size !== tasks.length) {
+    throw new ApiError(400, "Each task must have a unique order value.");
+  }
+
+  const sortedOrders = [...orderValues].sort((a, b) => a - b);
+
+  if (sortedOrders.some((order, index) => order !== index)) {
+    throw new ApiError(
+      400,
+      "Task orders must be consecutive and start at zero.",
+    );
+  }
+
+  const operations = tasks.map((item) => ({
+    updateOne: {
+      filter: {
+        _id: item.taskId,
+        workspace: workspaceId,
+        project: projectId,
+        column: column._id,
+        isArchived: false,
+      },
+      update: {
+        $set: { order: item.order },
+      },
+    },
+  }));
+
+  await Task.bulkWrite(operations);
+
+  return populateTask(
+    Task.find({
+      workspace: workspaceId,
+      project: projectId,
+      column: column._id,
+      isArchived: false,
+    }).sort({ order: 1 }),
+  );
+};
+
+// Archive a task instead of permanently deleting it.
+const deleteTask = async (workspaceId, projectId, taskId, userId) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!canManageTasks(access)) {
+    throw new ApiError(403, "You do not have permission to archive tasks.");
+  }
+
+  const task = await getTask(workspaceId, projectId, taskId);
+
+  task.isArchived = true;
+
+  await task.save();
+
+  await Task.updateMany(
+    {
+      project: projectId,
+      column: task.column,
+      isArchived: false,
+      order: { $gt: task.order },
+    },
+    { $inc: { order: -1 } },
+  );
+
+  return task;
+};
+
+const taskService = {
+  createTask,
+  getProjectTasks,
+  getTaskById,
+  updateTask,
+  moveTask,
+  assignTask,
+  reorderTasks,
+  deleteTask,
+};
+
+export default taskService;

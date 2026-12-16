@@ -13,6 +13,7 @@ import workspaceRoutes from "./routes/workspaceRoutes.js";
 import invitationRoutes from "./routes/invitationRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import boardRoutes from "./routes/boardRoutes.js";
+import taskRoutes from "./routes/taskRoutes.js";
 
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
@@ -95,6 +96,12 @@ app.use("/api/v1/projects", projectRoutes);
 app.use(
   "/api/v1/workspaces/:workspaceId/projects/:projectId/board",
   boardRoutes,
+);
+
+// API Tasks routes
+app.use(
+  "/api/v1/workspaces/:workspaceId/projects/:projectId/tasks",
+  taskRoutes,
 );
 
 // Handle unknown routes
