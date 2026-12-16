@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import app from "./app.js";
 import connectDB from "./config/database.js";
 import { env } from "./config/env.js";
-import { initializeSocket } from "./sockets/index.js";
+import { initializeSocket, closeSocket } from "./sockets/index.js";
 
 const server = http.createServer(app);
 
@@ -51,24 +51,27 @@ const startServer = async () => {
   }
 };
 
-const shutdown = (signal) => {
+const shutdown = async (signal) => {
   if (isShuttingDown) return;
 
   isShuttingDown = true;
 
   console.log(`${signal} received. Shutting down WorkSync...`);
 
-  server.close(async () => {
-    try {
-      await mongoose.connection.close();
+  try {
+    // Socket.IO closes its connections and the attached HTTP server.
+    await closeSocket();
 
-      console.log("MongoDB connection closed.");
-      process.exit(0);
-    } catch (error) {
-      console.error("Shutdown error:", error.message);
-      process.exit(1);
-    }
-  });
+    await mongoose.connection.close();
+
+    console.log("Socket.IO connections closed.");
+    console.log("MongoDB connection closed.");
+
+    process.exit(0);
+  } catch (error) {
+    console.error("Shutdown error:", error.message);
+    process.exit(1);
+  }
 };
 
 process.on("SIGINT", () => shutdown("SIGINT"));

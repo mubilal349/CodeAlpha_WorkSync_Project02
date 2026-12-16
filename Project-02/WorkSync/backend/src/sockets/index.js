@@ -44,4 +44,18 @@ const emitToUser = (userId, event, payload) => {
   return true;
 };
 
-export { initializeSocket, getIO, emitToUser };
+// Close Socket.IO connections during graceful application shutdown.
+const closeSocket = async () => {
+  if (!io) {
+    return;
+  }
+
+  const socketServer = io;
+  io = undefined;
+
+  await new Promise((resolve) => {
+    socketServer.close(() => resolve());
+  });
+};
+
+export { initializeSocket, getIO, emitToUser, closeSocket };
