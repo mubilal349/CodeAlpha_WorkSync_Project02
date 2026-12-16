@@ -5,9 +5,9 @@ import notificationService from "../services/notificationService.js";
 
 const getNotifications = asyncHandler(async (req, res) => {
   const result = await notificationService.getUserNotifications(req.user.id, {
-    page: req.query.page,
-    limit: req.query.limit,
-    unreadOnly: req.query.unreadOnly,
+    page: req.validated.query.page,
+    limit: req.validated.query.limit,
+    unreadOnly: req.validated.query.unreadOnly,
   });
 
   return res
