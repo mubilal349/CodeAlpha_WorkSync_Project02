@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 
 import User from "../models/User.js";
 import ApiError from "../utils/ApiError.js";
@@ -6,20 +7,20 @@ import asyncHandler from "../utils/asyncHandler.js";
 import { env } from "../config/env.js";
 
 const protect = asyncHandler(async (req, res, next) => {
-  let token;
-
-  // Read JWT from the Authorization header
+  // Read JWT from the Authorization header.
   const authorizationHeader = req.headers.authorization;
 
-  if (authorizationHeader && authorizationHeader.startsWith("Bearer ")) {
-    token = authorizationHeader.split(" ")[1];
+  if (!authorizationHeader?.startsWith("Bearer ")) {
+    throw new ApiError(401, "Authentication required. Please log in.");
   }
+
+  const token = authorizationHeader.slice(7).trim();
 
   if (!token) {
     throw new ApiError(401, "Authentication required. Please log in.");
   }
 
-  // Verify JWT
+  // Verify JWT signature and expiration.
   let decoded;
 
   try {
@@ -28,7 +29,18 @@ const protect = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, "Invalid or expired authentication token.");
   }
 
-  // Retrieve authenticated user
+  // Validate JWT payload before querying MongoDB.
+  if (
+    !decoded ||
+    typeof decoded !== "object" ||
+    Array.isArray(decoded) ||
+    typeof decoded.id !== "string" ||
+    !mongoose.isValidObjectId(decoded.id)
+  ) {
+    throw new ApiError(401, "Invalid authentication token.");
+  }
+
+  // Retrieve authenticated user.
   const user = await User.findById(decoded.id);
 
   if (!user) {
@@ -42,7 +54,7 @@ const protect = asyncHandler(async (req, res, next) => {
     throw new ApiError(403, "Your account is currently unavailable.");
   }
 
-  // Attach authenticated user to request
+  // Attach authenticated user to request.
   req.user = {
     id: user._id.toString(),
     email: user.email,
