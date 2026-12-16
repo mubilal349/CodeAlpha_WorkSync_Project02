@@ -6,7 +6,10 @@ import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 
 import { env } from "./config/env.js";
+
+// Routes
 import authRoutes from "./routes/authRoutes.js";
+import workspaceRoutes from "./routes/workspaceRoutes.js";
 
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
@@ -75,6 +78,9 @@ app.use("/api/v1", generalRateLimiter);
 
 // API routes
 app.use("/api/v1/auth", authRoutes);
+
+// API Workspace routes
+app.use("/api/v1/workspaces", workspaceRoutes);
 
 // Handle unknown routes
 app.use(notFoundMiddleware);
