@@ -1,0 +1,299 @@
+import mongoose from "mongoose";
+import { createHash, randomBytes } from "node:crypto";
+
+import Invitation from "../models/Invitation.js";
+import Workspace from "../models/Workspace.js";
+import WorkspaceMember from "../models/WorkspaceMember.js";
+import User from "../models/User.js";
+
+import ApiError from "../utils/ApiError.js";
+
+const INVITATION_EXPIRY_DAYS = 7;
+
+const generateInvitationToken = () => {
+  return randomBytes(32).toString("hex");
+};
+
+const hashInvitationToken = (token) => {
+  return createHash("sha256").update(token).digest("hex");
+};
+
+const getWorkspaceAccess = async (workspaceId, userId) => {
+  const workspace = await Workspace.findOne({
+    _id: workspaceId,
+    status: "active",
+  });
+
+  if (!workspace) {
+    throw new ApiError(404, "Workspace not found.");
+  }
+
+  const membership = await WorkspaceMember.findOne({
+    workspace: workspaceId,
+    user: userId,
+    status: "active",
+  });
+
+  if (!membership) {
+    throw new ApiError(403, "You do not have access to this workspace.");
+  }
+
+  return { workspace, membership };
+};
+
+// Create a workspace invitation.
+const createInvitation = async (
+  workspaceId,
+  userId,
+  { email, role = "member" },
+) => {
+  const { membership } = await getWorkspaceAccess(workspaceId, userId);
+
+  if (!["owner", "admin"].includes(membership.role)) {
+    throw new ApiError(
+      403,
+      "Only workspace owners and admins can invite members.",
+    );
+  }
+
+  if (membership.role === "admin" && role !== "member") {
+    throw new ApiError(
+      403,
+      "Workspace admins can only invite regular members.",
+    );
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  const existingUser = await User.findOne({
+    email: normalizedEmail,
+  }).select("_id");
+
+  if (existingUser) {
+    const existingMembership = await WorkspaceMember.findOne({
+      workspace: workspaceId,
+      user: existingUser._id,
+      status: "active",
+    });
+
+    if (existingMembership) {
+      throw new ApiError(409, "This user is already a workspace member.");
+    }
+  }
+
+  const existingInvitation = await Invitation.findOne({
+    workspace: workspaceId,
+    email: normalizedEmail,
+    status: "pending",
+  });
+
+  if (existingInvitation) {
+    if (existingInvitation.expiresAt > new Date()) {
+      throw new ApiError(
+        409,
+        "A pending invitation already exists for this email.",
+      );
+    }
+
+    existingInvitation.status = "expired";
+    await existingInvitation.save();
+  }
+
+  const token = generateInvitationToken();
+  const tokenHash = hashInvitationToken(token);
+
+  const expiresAt = new Date(
+    Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
+  );
+
+  const invitation = await Invitation.create({
+    workspace: workspaceId,
+    email: normalizedEmail,
+    role,
+    tokenHash,
+    invitedBy: userId,
+    expiresAt,
+  });
+
+  const invitationData = invitation.toObject();
+  delete invitationData.tokenHash;
+
+  return {
+    invitation: invitationData,
+    invitationToken: token,
+  };
+};
+
+// Get pending invitations belonging to a workspace.
+const getWorkspaceInvitations = async (workspaceId, userId) => {
+  const { membership } = await getWorkspaceAccess(workspaceId, userId);
+
+  if (!["owner", "admin"].includes(membership.role)) {
+    throw new ApiError(
+      403,
+      "Only workspace owners and admins can view invitations.",
+    );
+  }
+
+  return Invitation.find({
+    workspace: workspaceId,
+    status: "pending",
+    expiresAt: { $gt: new Date() },
+  })
+    .select("-tokenHash")
+    .populate("invitedBy", "name email avatar")
+    .sort({ createdAt: -1 });
+};
+
+// Accept an invitation.
+const acceptInvitation = async (userId, userEmail, token) => {
+  const normalizedEmail = userEmail.toLowerCase().trim();
+  const tokenHash = hashInvitationToken(token);
+
+  const invitation = await Invitation.findOne({
+    tokenHash,
+    status: "pending",
+  });
+
+  if (!invitation) {
+    throw new ApiError(404, "Invitation is invalid or is no longer available.");
+  }
+
+  if (invitation.expiresAt <= new Date()) {
+    invitation.status = "expired";
+    await invitation.save();
+
+    throw new ApiError(410, "This invitation has expired.");
+  }
+
+  if (invitation.email !== normalizedEmail) {
+    throw new ApiError(
+      403,
+      "This invitation belongs to a different email address.",
+    );
+  }
+
+  const session = await mongoose.startSession();
+
+  try {
+    let acceptedMembership;
+
+    await session.withTransaction(async () => {
+      const currentInvitation = await Invitation.findOneAndUpdate(
+        {
+          _id: invitation._id,
+          status: "pending",
+          expiresAt: { $gt: new Date() },
+        },
+        {
+          $set: {
+            status: "accepted",
+            acceptedAt: new Date(),
+          },
+        },
+        {
+          new: true,
+          session,
+        },
+      );
+
+      if (!currentInvitation) {
+        throw new ApiError(
+          409,
+          "This invitation has already been used or has expired.",
+        );
+      }
+
+      const workspace = await Workspace.findOne({
+        _id: currentInvitation.workspace,
+        status: "active",
+      }).session(session);
+
+      if (!workspace) {
+        throw new ApiError(
+          404,
+          "The invited workspace is no longer available.",
+        );
+      }
+
+      let membership = await WorkspaceMember.findOne({
+        workspace: currentInvitation.workspace,
+        user: userId,
+      }).session(session);
+
+      if (membership?.status === "active") {
+        throw new ApiError(409, "You are already a member of this workspace.");
+      }
+
+      if (membership?.status === "suspended") {
+        throw new ApiError(403, "Your workspace membership is suspended.");
+      }
+
+      if (membership) {
+        membership.role = currentInvitation.role;
+        membership.status = "active";
+        membership.joinedAt = new Date();
+
+        await membership.save({ session });
+      } else {
+        const [newMembership] = await WorkspaceMember.create(
+          [
+            {
+              workspace: currentInvitation.workspace,
+              user: userId,
+              role: currentInvitation.role,
+              status: "active",
+              invitedBy: currentInvitation.invitedBy,
+              joinedAt: new Date(),
+            },
+          ],
+          { session },
+        );
+
+        membership = newMembership;
+      }
+
+      acceptedMembership = membership;
+    });
+
+    return acceptedMembership;
+  } finally {
+    await session.endSession();
+  }
+};
+
+// Revoke a pending workspace invitation.
+const revokeInvitation = async (workspaceId, invitationId, userId) => {
+  const { membership } = await getWorkspaceAccess(workspaceId, userId);
+
+  if (!["owner", "admin"].includes(membership.role)) {
+    throw new ApiError(
+      403,
+      "You do not have permission to revoke invitations.",
+    );
+  }
+
+  const invitation = await Invitation.findOne({
+    _id: invitationId,
+    workspace: workspaceId,
+    status: "pending",
+  });
+
+  if (!invitation) {
+    throw new ApiError(404, "Pending invitation not found.");
+  }
+
+  invitation.status = "revoked";
+  await invitation.save();
+
+  return invitation;
+};
+
+const invitationService = {
+  createInvitation,
+  getWorkspaceInvitations,
+  acceptInvitation,
+  revokeInvitation,
+};
+
+export default invitationService;
