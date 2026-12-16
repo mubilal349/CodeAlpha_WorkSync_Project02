@@ -59,7 +59,13 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     workspaceMembership.role,
   );
 
-  if (!projectMembership && !hasWorkspaceAdminAccess) {
+  const hasWorkspaceProjectAccess = project.visibility === "workspace";
+
+  if (
+    !projectMembership &&
+    !hasWorkspaceAdminAccess &&
+    !hasWorkspaceProjectAccess
+  ) {
     throw new ApiError(403, "You do not have access to this project.");
   }
 
@@ -119,7 +125,14 @@ const createComment = async (
   userId,
   content,
 ) => {
-  await getProjectAccess(workspaceId, projectId, userId);
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!access.projectMembership && !access.hasWorkspaceAdminAccess) {
+    throw new ApiError(
+      403,
+      "You do not have permission to comment on this task.",
+    );
+  }
 
   const task = await getActiveTask(workspaceId, projectId, taskId);
 
@@ -230,7 +243,14 @@ const updateComment = async (
   userId,
   content,
 ) => {
-  await getProjectAccess(workspaceId, projectId, userId);
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  if (!access.projectMembership && !access.hasWorkspaceAdminAccess) {
+    throw new ApiError(
+      403,
+      "You do not have permission to edit comments in this project.",
+    );
+  }
 
   await getActiveTask(workspaceId, projectId, taskId);
 

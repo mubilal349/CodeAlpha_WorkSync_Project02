@@ -76,7 +76,13 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     workspaceMembership.role,
   );
 
-  if (!projectMembership && !hasWorkspaceAdminAccess) {
+  const hasWorkspaceProjectAccess = project.visibility === "workspace";
+
+  if (
+    !projectMembership &&
+    !hasWorkspaceAdminAccess &&
+    !hasWorkspaceProjectAccess
+  ) {
     throw new ApiError(403, "You do not have access to this project.");
   }
 

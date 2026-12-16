@@ -67,7 +67,13 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     workspaceMembership.role,
   );
 
-  if (!projectMembership && !hasWorkspaceAdminAccess) {
+  const hasWorkspaceProjectAccess = project.visibility === "workspace";
+
+  if (
+    !projectMembership &&
+    !hasWorkspaceAdminAccess &&
+    !hasWorkspaceProjectAccess
+  ) {
     throw new ApiError(403, "You do not have access to this project.");
   }
 
@@ -192,7 +198,9 @@ const getWorkspaceProjects = async (workspaceId, userId) => {
     workspaceMembership.role,
   );
 
-  let projectIds = null;
+  const filter = {
+    workspace: workspaceId,
+  };
 
   if (!isWorkspaceAdmin) {
     const memberships = await ProjectMember.find({
@@ -200,15 +208,9 @@ const getWorkspaceProjects = async (workspaceId, userId) => {
       status: "active",
     }).select("project");
 
-    projectIds = memberships.map((membership) => membership.project);
-  }
+    const projectIds = memberships.map((membership) => membership.project);
 
-  const filter = {
-    workspace: workspaceId,
-  };
-
-  if (!isWorkspaceAdmin) {
-    filter._id = { $in: projectIds };
+    filter.$or = [{ visibility: "workspace" }, { _id: { $in: projectIds } }];
   }
 
   return Project.find(filter)
@@ -309,7 +311,6 @@ const getProjectMembers = async (workspaceId, projectId, userId) => {
     .sort({ createdAt: 1 });
 };
 
-// Add a workspace member to a project.
 // Add a workspace member to a project and notify them.
 const addProjectMember = async (
   workspaceId,
@@ -416,7 +417,6 @@ const addProjectMember = async (
     .populate("addedBy", "name email");
 };
 
-// Update a project member's role.
 // Update a project member's role and notify them.
 const updateProjectMemberRole = async (
   workspaceId,
@@ -511,7 +511,6 @@ const updateProjectMemberRole = async (
     .populate("addedBy", "name email");
 };
 
-// Remove a project member.
 // Remove a project member and notify them.
 const removeProjectMember = async (
   workspaceId,
