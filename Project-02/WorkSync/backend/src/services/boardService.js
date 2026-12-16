@@ -1,5 +1,3 @@
-import mongoose from "mongoose";
-
 import Board from "../models/Board.js";
 import Project from "../models/Project.js";
 import ProjectMember from "../models/ProjectMember.js";
@@ -7,6 +5,7 @@ import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
 
 import ApiError from "../utils/ApiError.js";
+import { createActivityLog } from "./activityLogService.js";
 
 const DEFAULT_COLUMNS = [
   {
@@ -28,6 +27,15 @@ const DEFAULT_COLUMNS = [
     isDefault: true,
   },
 ];
+
+// Record activity without interrupting the main board operation.
+const recordBoardActivity = async (activityData) => {
+  try {
+    await createActivityLog(activityData);
+  } catch (error) {
+    console.error("Failed to record board activity.");
+  }
+};
 
 const getProjectAccess = async (workspaceId, projectId, userId) => {
   const workspace = await Workspace.findOne({
@@ -124,7 +132,7 @@ const createBoard = async (workspaceId, projectId, userId, boardData = {}) => {
     boardData.columns?.length > 0 ? boardData.columns : DEFAULT_COLUMNS;
 
   try {
-    return await Board.create({
+    const board = await Board.create({
       project: projectId,
       workspace: workspaceId,
       name: boardData.name || "Project Board",
@@ -132,6 +140,18 @@ const createBoard = async (workspaceId, projectId, userId, boardData = {}) => {
       columns,
       createdBy: userId,
     });
+
+    await recordBoardActivity({
+      workspaceId,
+      projectId,
+      actorId: userId,
+      action: "board.created",
+      entityType: "board",
+      entityId: board._id,
+      description: `Created the board "${board.name}".`,
+    });
+
+    return board;
   } catch (error) {
     if (error.code === 11000) {
       throw new ApiError(409, "A board already exists for this project.");
@@ -157,16 +177,37 @@ const updateBoard = async (workspaceId, projectId, userId, updateData) => {
   }
 
   const board = await getBoard(workspaceId, projectId);
+  const changedFields = [];
 
-  if (updateData.name !== undefined) {
+  if (updateData.name !== undefined && board.name !== updateData.name) {
     board.name = updateData.name;
+    changedFields.push("name");
   }
 
-  if (updateData.description !== undefined) {
+  if (
+    updateData.description !== undefined &&
+    board.description !== updateData.description
+  ) {
     board.description = updateData.description;
+    changedFields.push("description");
   }
 
   await board.save();
+
+  if (changedFields.length > 0) {
+    await recordBoardActivity({
+      workspaceId,
+      projectId,
+      actorId: userId,
+      action: "board.updated",
+      entityType: "board",
+      entityId: board._id,
+      description: `Updated the board "${board.name}".`,
+      metadata: {
+        changedFields,
+      },
+    });
+  }
 
   return board;
 };
@@ -202,6 +243,22 @@ const addColumn = async (workspaceId, projectId, userId, columnData) => {
 
   await board.save();
 
+  const addedColumn = board.columns[board.columns.length - 1];
+
+  await recordBoardActivity({
+    workspaceId,
+    projectId,
+    actorId: userId,
+    action: "board.column_added",
+    entityType: "column",
+    entityId: addedColumn._id,
+    description: `Added the "${addedColumn.name}" column.`,
+    metadata: {
+      columnName: addedColumn.name,
+      color: addedColumn.color,
+    },
+  });
+
   return board;
 };
 
@@ -229,7 +286,10 @@ const updateColumn = async (
     throw new ApiError(404, "Board column not found.");
   }
 
-  if (updateData.name !== undefined) {
+  const changedFields = [];
+  const previousValues = {};
+
+  if (updateData.name !== undefined && column.name !== updateData.name) {
     const duplicateColumn = board.columns.some(
       (item) =>
         !item._id.equals(column._id) &&
@@ -240,14 +300,35 @@ const updateColumn = async (
       throw new ApiError(409, "A column with this name already exists.");
     }
 
+    previousValues.name = column.name;
     column.name = updateData.name;
+    changedFields.push("name");
   }
 
-  if (updateData.color !== undefined) {
+  if (updateData.color !== undefined && column.color !== updateData.color) {
+    previousValues.color = column.color;
     column.color = updateData.color;
+    changedFields.push("color");
   }
 
   await board.save();
+
+  if (changedFields.length > 0) {
+    await recordBoardActivity({
+      workspaceId,
+      projectId,
+      actorId: userId,
+      action: "board.column_updated",
+      entityType: "column",
+      entityId: column._id,
+      description: `Updated the "${column.name}" column.`,
+      metadata: {
+        columnName: column.name,
+        changedFields,
+        previousValues,
+      },
+    });
+  }
 
   return board;
 };
@@ -274,6 +355,9 @@ const deleteColumn = async (workspaceId, projectId, columnId, userId) => {
     throw new ApiError(400, "Default board columns cannot be deleted.");
   }
 
+  const deletedColumnId = column._id;
+  const deletedColumnName = column.name;
+
   board.columns.pull(columnId);
 
   board.columns.forEach((item, index) => {
@@ -281,6 +365,19 @@ const deleteColumn = async (workspaceId, projectId, columnId, userId) => {
   });
 
   await board.save();
+
+  await recordBoardActivity({
+    workspaceId,
+    projectId,
+    actorId: userId,
+    action: "board.column_deleted",
+    entityType: "column",
+    entityId: deletedColumnId,
+    description: `Deleted the "${deletedColumnName}" column.`,
+    metadata: {
+      columnName: deletedColumnName,
+    },
+  });
 
   return board;
 };

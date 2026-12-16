@@ -5,6 +5,16 @@ import WorkspaceMember from "../models/WorkspaceMember.js";
 
 import ApiError from "../utils/ApiError.js";
 import generateSlug from "../utils/generateSlug.js";
+import { createActivityLog } from "./activityLogService.js";
+
+// Record activity without interrupting the main workspace operation.
+const recordWorkspaceActivity = async (activityData) => {
+  try {
+    await createActivityLog(activityData);
+  } catch (error) {
+    console.error("Failed to record workspace activity.");
+  }
+};
 
 const getActiveWorkspaceMembership = async (workspaceId, userId) => {
   const workspace = await Workspace.findOne({
@@ -65,6 +75,15 @@ const createWorkspace = async (userId, { name, description = "" }) => {
       createdWorkspace = workspace;
     });
 
+    await recordWorkspaceActivity({
+      workspaceId: createdWorkspace._id,
+      actorId: userId,
+      action: "workspace.created",
+      entityType: "workspace",
+      entityId: createdWorkspace._id,
+      description: `Created the workspace "${createdWorkspace.name}".`,
+    });
+
     return createdWorkspace;
   } finally {
     await session.endSession();
@@ -122,8 +141,11 @@ const updateWorkspace = async (workspaceId, userId, updateData) => {
     );
   }
 
-  if (updateData.name) {
+  const changedFields = [];
+
+  if (updateData.name && workspace.name !== updateData.name) {
     workspace.name = updateData.name;
+    changedFields.push("name");
 
     const baseSlug = generateSlug(updateData.name);
     let slug = baseSlug;
@@ -142,15 +164,37 @@ const updateWorkspace = async (workspaceId, userId, updateData) => {
     workspace.slug = slug;
   }
 
-  if (updateData.description !== undefined) {
+  if (
+    updateData.description !== undefined &&
+    workspace.description !== updateData.description
+  ) {
     workspace.description = updateData.description;
+    changedFields.push("description");
   }
 
-  if (updateData.settings?.visibility) {
+  if (
+    updateData.settings?.visibility &&
+    workspace.settings.visibility !== updateData.settings.visibility
+  ) {
     workspace.settings.visibility = updateData.settings.visibility;
+    changedFields.push("settings.visibility");
   }
 
   await workspace.save();
+
+  if (changedFields.length > 0) {
+    await recordWorkspaceActivity({
+      workspaceId: workspace._id,
+      actorId: userId,
+      action: "workspace.updated",
+      entityType: "workspace",
+      entityId: workspace._id,
+      description: `Updated the workspace "${workspace.name}".`,
+      metadata: {
+        changedFields,
+      },
+    });
+  }
 
   return workspace;
 };
@@ -223,8 +267,24 @@ const updateWorkspaceMemberRole = async (
     );
   }
 
+  const previousRole = target.role;
+
   target.role = newRole;
   await target.save();
+
+  await recordWorkspaceActivity({
+    workspaceId: workspace._id,
+    actorId: userId,
+    action: "workspace.member_role_updated",
+    entityType: "member",
+    entityId: target._id,
+    description: "Updated a workspace member's role.",
+    metadata: {
+      memberId: target.user,
+      previousRole,
+      newRole,
+    },
+  });
 
   return target.populate("user", "name email avatar");
 };
@@ -261,8 +321,24 @@ const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
     );
   }
 
+  const removedUserId = target.user;
+  const removedRole = target.role;
+
   target.status = "removed";
   await target.save();
+
+  await recordWorkspaceActivity({
+    workspaceId: workspace._id,
+    actorId: userId,
+    action: "workspace.member_removed",
+    entityType: "member",
+    entityId: target._id,
+    description: "Removed a member from the workspace.",
+    metadata: {
+      memberId: removedUserId,
+      role: removedRole,
+    },
+  });
 
   return target;
 };

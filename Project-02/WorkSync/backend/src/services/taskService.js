@@ -4,9 +4,19 @@ import Project from "../models/Project.js";
 import ProjectMember from "../models/ProjectMember.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
-import User from "../models/User.js";
 
 import ApiError from "../utils/ApiError.js";
+import { createActivityLog } from "./activityLogService.js";
+
+// Record activity without making a successful task operation fail
+// if the activity logging operation encounters an error.
+const recordTaskActivity = async (activityData) => {
+  try {
+    await createActivityLog(activityData);
+  } catch (error) {
+    console.error("Failed to record task activity.");
+  }
+};
 
 const getProjectAccess = async (workspaceId, projectId, userId) => {
   const workspace = await Workspace.findOne({
@@ -205,6 +215,22 @@ const createTask = async (workspaceId, projectId, userId, taskData) => {
     createdBy: userId,
   });
 
+  await recordTaskActivity({
+    workspaceId,
+    projectId,
+    taskId: task._id,
+    actorId: userId,
+    action: "task.created",
+    entityType: "task",
+    entityId: task._id,
+    description: `created task "${task.title}"`,
+    metadata: {
+      title: task.title,
+      columnId: column._id,
+      priority: task.priority,
+    },
+  });
+
   return populateTask(Task.findById(task._id));
 };
 
@@ -340,8 +366,16 @@ const updateTask = async (
     "dueDate",
   ];
 
+  const changedFields = [];
+
   for (const field of allowedFields) {
     if (updateData[field] !== undefined) {
+      const previousValue = task[field];
+
+      if (String(previousValue ?? "") !== String(updateData[field] ?? "")) {
+        changedFields.push(field);
+      }
+
       task[field] = updateData[field];
     }
   }
@@ -353,11 +387,26 @@ const updateTask = async (
 
   await task.save();
 
+  if (changedFields.length > 0) {
+    await recordTaskActivity({
+      workspaceId,
+      projectId,
+      taskId: task._id,
+      actorId: userId,
+      action: "task.updated",
+      entityType: "task",
+      entityId: task._id,
+      description: `updated task "${task.title}"`,
+      metadata: {
+        changedFields,
+      },
+    });
+  }
+
   return populateTask(Task.findById(task._id));
 };
 
 // Move a task to another board column.
-
 const moveTask = async (
   workspaceId,
   projectId,
@@ -377,6 +426,9 @@ const moveTask = async (
 
   const previousColumnId = task.column.toString();
   const targetColumnId = targetColumn._id.toString();
+  const previousOrder = task.order;
+  const previousStatus = task.status;
+
   const isSameColumn = previousColumnId === targetColumnId;
 
   const targetTasks = await Task.find({
@@ -428,6 +480,31 @@ const moveTask = async (
 
   await task.save();
 
+  if (
+    previousColumnId !== targetColumnId ||
+    previousOrder !== targetOrder ||
+    previousStatus !== task.status
+  ) {
+    await recordTaskActivity({
+      workspaceId,
+      projectId,
+      taskId: task._id,
+      actorId: userId,
+      action: "task.moved",
+      entityType: "task",
+      entityId: task._id,
+      description: `moved task "${task.title}" to "${targetColumn.name}"`,
+      metadata: {
+        previousColumnId,
+        newColumnId: targetColumn._id,
+        previousOrder,
+        newOrder: targetOrder,
+        previousStatus,
+        newStatus: task.status,
+      },
+    });
+  }
+
   return populateTask(Task.findById(task._id));
 };
 
@@ -453,9 +530,35 @@ const assignTask = async (
     assigneeIds,
   );
 
+  const previousAssignees = task.assignees.map(String);
+
+  const hasChanged =
+    previousAssignees.length !== assignees.length ||
+    !previousAssignees.every((id) => assignees.includes(id));
+
   task.assignees = assignees;
 
   await task.save();
+
+  if (hasChanged) {
+    await recordTaskActivity({
+      workspaceId,
+      projectId,
+      taskId: task._id,
+      actorId: userId,
+      action: assignees.length > 0 ? "task.assigned" : "task.unassigned",
+      entityType: "task",
+      entityId: task._id,
+      description:
+        assignees.length > 0
+          ? `updated assignees for task "${task.title}"`
+          : `removed all assignees from task "${task.title}"`,
+      metadata: {
+        previousAssignees,
+        newAssignees: assignees,
+      },
+    });
+  }
 
   return populateTask(Task.findById(task._id));
 };
@@ -483,7 +586,7 @@ const reorderTasks = async (
     board: board._id,
     column: column._id,
     isArchived: false,
-  }).select("_id");
+  }).select("_id order title");
 
   if (existingTasks.length !== tasks.length) {
     throw new ApiError(
@@ -519,6 +622,10 @@ const reorderTasks = async (
     );
   }
 
+  const previousOrders = new Map(
+    existingTasks.map((task) => [task._id.toString(), task.order]),
+  );
+
   const operations = tasks.map((item) => ({
     updateOne: {
       filter: {
@@ -535,6 +642,37 @@ const reorderTasks = async (
   }));
 
   await Task.bulkWrite(operations);
+
+  const reorderedTasks = tasks.filter(
+    (item) => previousOrders.get(item.taskId) !== item.order,
+  );
+
+  if (reorderedTasks.length > 0) {
+    await Promise.all(
+      reorderedTasks.map((item) => {
+        const existingTask = existingTasks.find(
+          (task) => task._id.toString() === item.taskId,
+        );
+
+        return recordTaskActivity({
+          workspaceId,
+          projectId,
+          taskId: item.taskId,
+          actorId: userId,
+          action: "task.moved",
+          entityType: "task",
+          entityId: item.taskId,
+          description: `reordered task "${existingTask?.title || "Untitled"}"`,
+          metadata: {
+            columnId: column._id,
+            previousOrder: previousOrders.get(item.taskId),
+            newOrder: item.order,
+            reorderedWithinColumn: true,
+          },
+        });
+      }),
+    );
+  }
 
   return populateTask(
     Task.find({
@@ -569,6 +707,21 @@ const deleteTask = async (workspaceId, projectId, taskId, userId) => {
     },
     { $inc: { order: -1 } },
   );
+
+  await recordTaskActivity({
+    workspaceId,
+    projectId,
+    taskId: task._id,
+    actorId: userId,
+    action: "task.archived",
+    entityType: "task",
+    entityId: task._id,
+    description: `archived task "${task.title}"`,
+    metadata: {
+      title: task.title,
+      columnId: task.column,
+    },
+  });
 
   return task;
 };

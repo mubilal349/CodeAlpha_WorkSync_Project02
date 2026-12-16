@@ -6,6 +6,16 @@ import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
 
 import ApiError from "../utils/ApiError.js";
+import { createActivityLog } from "./activityLogService.js";
+
+// Record activity without interrupting the main comment operation.
+const recordCommentActivity = async (activityData) => {
+  try {
+    await createActivityLog(activityData);
+  } catch (error) {
+    console.error("Failed to record comment activity.");
+  }
+};
 
 // Verify workspace, project, and project membership.
 const getProjectAccess = async (workspaceId, projectId, userId) => {
@@ -118,6 +128,17 @@ const createComment = async (
     content: content.trim(),
   });
 
+  await recordCommentActivity({
+    workspaceId,
+    projectId,
+    taskId,
+    actorId: userId,
+    action: "comment.created",
+    entityType: "comment",
+    entityId: comment._id,
+    description: "Added a comment to a task.",
+  });
+
   return populateComment(Comment.findById(comment._id));
 };
 
@@ -195,6 +216,17 @@ const updateComment = async (
 
   await comment.save();
 
+  await recordCommentActivity({
+    workspaceId,
+    projectId,
+    taskId,
+    actorId: userId,
+    action: "comment.updated",
+    entityType: "comment",
+    entityId: comment._id,
+    description: "Updated a task comment.",
+  });
+
   return populateComment(Comment.findById(comment._id));
 };
 
@@ -227,6 +259,17 @@ const deleteComment = async (
   comment.content = "This comment has been deleted.";
 
   await comment.save();
+
+  await recordCommentActivity({
+    workspaceId,
+    projectId,
+    taskId,
+    actorId: userId,
+    action: "comment.deleted",
+    entityType: "comment",
+    entityId: comment._id,
+    description: "Deleted a task comment.",
+  });
 
   return {
     commentId: comment._id,

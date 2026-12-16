@@ -8,6 +8,16 @@ import User from "../models/User.js";
 
 import ApiError from "../utils/ApiError.js";
 import generateSlug from "../utils/generateSlug.js";
+import { createActivityLog } from "./activityLogService.js";
+
+// Record activity without interrupting the main project operation.
+const recordProjectActivity = async (activityData) => {
+  try {
+    await createActivityLog(activityData);
+  } catch (error) {
+    console.error("Failed to record project activity.");
+  }
+};
 
 const getWorkspaceMembership = async (workspaceId, userId) => {
   const workspace = await Workspace.findOne({
@@ -153,6 +163,16 @@ const createProject = async (workspaceId, userId, projectData) => {
       createdProject = project;
     });
 
+    await recordProjectActivity({
+      workspaceId,
+      projectId: createdProject._id,
+      actorId: userId,
+      action: "project.created",
+      entityType: "project",
+      entityId: createdProject._id,
+      description: `Created the project "${createdProject.name}".`,
+    });
+
     return createdProject;
   } finally {
     await session.endSession();
@@ -229,6 +249,21 @@ const updateProject = async (workspaceId, projectId, userId, updateData) => {
     },
   ).populate("manager", "name email avatar");
 
+  if (project) {
+    await recordProjectActivity({
+      workspaceId,
+      projectId: project._id,
+      actorId: userId,
+      action: "project.updated",
+      entityType: "project",
+      entityId: project._id,
+      description: `Updated the project "${project.name}".`,
+      metadata: {
+        changedFields: Object.keys(updateData),
+      },
+    });
+  }
+
   return project;
 };
 
@@ -245,6 +280,16 @@ const deleteProject = async (workspaceId, projectId, userId) => {
 
   access.project.status = "archived";
   await access.project.save();
+
+  await recordProjectActivity({
+    workspaceId,
+    projectId: access.project._id,
+    actorId: userId,
+    action: "project.archived",
+    entityType: "project",
+    entityId: access.project._id,
+    description: `Archived the project "${access.project.name}".`,
+  });
 
   return access.project;
 };
@@ -330,6 +375,20 @@ const addProjectMember = async (
     });
   }
 
+  await recordProjectActivity({
+    workspaceId,
+    projectId,
+    actorId: userId,
+    action: "project.member_added",
+    entityType: "member",
+    entityId: projectMembership._id,
+    description: "Added a member to the project.",
+    metadata: {
+      memberId: targetUserId,
+      role,
+    },
+  });
+
   return ProjectMember.findById(projectMembership._id)
     .populate("user", "name email avatar")
     .populate("addedBy", "name email");
@@ -379,8 +438,25 @@ const updateProjectMemberRole = async (
     );
   }
 
+  const previousRole = targetMembership.role;
+
   targetMembership.role = newRole;
   await targetMembership.save();
+
+  await recordProjectActivity({
+    workspaceId,
+    projectId,
+    actorId: userId,
+    action: "project.member_role_updated",
+    entityType: "member",
+    entityId: targetMembership._id,
+    description: "Updated a project member's role.",
+    metadata: {
+      memberId: targetMembership.user,
+      previousRole,
+      newRole,
+    },
+  });
 
   return ProjectMember.findById(targetMembership._id)
     .populate("user", "name email avatar")
@@ -427,8 +503,25 @@ const removeProjectMember = async (
     );
   }
 
+  const removedUserId = targetMembership.user;
+  const removedRole = targetMembership.role;
+
   targetMembership.status = "removed";
   await targetMembership.save();
+
+  await recordProjectActivity({
+    workspaceId,
+    projectId,
+    actorId: userId,
+    action: "project.member_removed",
+    entityType: "member",
+    entityId: targetMembership._id,
+    description: "Removed a member from the project.",
+    metadata: {
+      memberId: removedUserId,
+      role: removedRole,
+    },
+  });
 
   return targetMembership;
 };

@@ -7,8 +7,18 @@ import WorkspaceMember from "../models/WorkspaceMember.js";
 import User from "../models/User.js";
 
 import ApiError from "../utils/ApiError.js";
+import { createActivityLog } from "./activityLogService.js";
 
 const INVITATION_EXPIRY_DAYS = 7;
+
+// Record activity without interrupting the main invitation operation.
+const recordInvitationActivity = async (activityData) => {
+  try {
+    await createActivityLog(activityData);
+  } catch (error) {
+    console.error("Failed to record invitation activity.");
+  }
+};
 
 const generateInvitationToken = () => {
   return randomBytes(32).toString("hex");
@@ -177,6 +187,9 @@ const acceptInvitation = async (userId, userEmail, token) => {
 
   try {
     let acceptedMembership;
+    let acceptedWorkspaceId;
+    let acceptedRole;
+    let acceptedWorkspaceName;
 
     await session.withTransaction(async () => {
       const currentInvitation = await Invitation.findOneAndUpdate(
@@ -254,6 +267,23 @@ const acceptInvitation = async (userId, userEmail, token) => {
       }
 
       acceptedMembership = membership;
+      acceptedWorkspaceId = workspace._id;
+      acceptedWorkspaceName = workspace.name;
+      acceptedRole = currentInvitation.role;
+    });
+
+    await recordInvitationActivity({
+      workspaceId: acceptedWorkspaceId,
+      actorId: userId,
+      action: "workspace.member_added",
+      entityType: "member",
+      entityId: acceptedMembership._id,
+      description: `A new member joined the workspace "${acceptedWorkspaceName}".`,
+      metadata: {
+        memberId: userId,
+        role: acceptedRole,
+        invitedBy: acceptedMembership.invitedBy,
+      },
     });
 
     return acceptedMembership;
