@@ -1,0 +1,244 @@
+import Comment from "../models/Comment.js";
+import Task from "../models/Task.js";
+import Project from "../models/Project.js";
+import ProjectMember from "../models/ProjectMember.js";
+import Workspace from "../models/Workspace.js";
+import WorkspaceMember from "../models/WorkspaceMember.js";
+
+import ApiError from "../utils/ApiError.js";
+
+// Verify workspace, project, and project membership.
+const getProjectAccess = async (workspaceId, projectId, userId) => {
+  const workspace = await Workspace.findOne({
+    _id: workspaceId,
+    status: "active",
+  });
+
+  if (!workspace) {
+    throw new ApiError(404, "Workspace not found.");
+  }
+
+  const workspaceMembership = await WorkspaceMember.findOne({
+    workspace: workspaceId,
+    user: userId,
+    status: "active",
+  });
+
+  if (!workspaceMembership) {
+    throw new ApiError(403, "You do not have access to this workspace.");
+  }
+
+  const project = await Project.findOne({
+    _id: projectId,
+    workspace: workspaceId,
+  });
+
+  if (!project) {
+    throw new ApiError(404, "Project not found.");
+  }
+
+  const projectMembership = await ProjectMember.findOne({
+    project: projectId,
+    user: userId,
+    status: "active",
+  });
+
+  const hasWorkspaceAdminAccess = ["owner", "admin"].includes(
+    workspaceMembership.role,
+  );
+
+  if (!projectMembership && !hasWorkspaceAdminAccess) {
+    throw new ApiError(403, "You do not have access to this project.");
+  }
+
+  return {
+    workspace,
+    project,
+    workspaceMembership,
+    projectMembership,
+    hasWorkspaceAdminAccess,
+  };
+};
+
+// Verify that the task belongs to the requested project.
+const getActiveTask = async (workspaceId, projectId, taskId) => {
+  const task = await Task.findOne({
+    _id: taskId,
+    workspace: workspaceId,
+    project: projectId,
+    isArchived: false,
+  });
+
+  if (!task) {
+    throw new ApiError(404, "Task not found or has been archived.");
+  }
+
+  return task;
+};
+
+// Verify that a comment belongs to the requested task.
+const getComment = async (workspaceId, projectId, taskId, commentId) => {
+  const comment = await Comment.findOne({
+    _id: commentId,
+    workspace: workspaceId,
+    project: projectId,
+    task: taskId,
+    isDeleted: false,
+  });
+
+  if (!comment) {
+    throw new ApiError(404, "Comment not found.");
+  }
+
+  return comment;
+};
+
+// Populate comment author information.
+const populateComment = (query) => {
+  return query.populate("author", "name email avatar");
+};
+
+// Create a comment.
+const createComment = async (
+  workspaceId,
+  projectId,
+  taskId,
+  userId,
+  content,
+) => {
+  await getProjectAccess(workspaceId, projectId, userId);
+
+  await getActiveTask(workspaceId, projectId, taskId);
+
+  const comment = await Comment.create({
+    workspace: workspaceId,
+    project: projectId,
+    task: taskId,
+    author: userId,
+    content: content.trim(),
+  });
+
+  return populateComment(Comment.findById(comment._id));
+};
+
+// Get comments belonging to a task.
+const getTaskComments = async (
+  workspaceId,
+  projectId,
+  taskId,
+  userId,
+  filters = {},
+) => {
+  await getProjectAccess(workspaceId, projectId, userId);
+
+  await getActiveTask(workspaceId, projectId, taskId);
+
+  const { page = 1, limit = 20, sort = "oldest" } = filters;
+
+  const currentPage = Number(page);
+  const pageSize = Number(limit);
+  const skip = (currentPage - 1) * pageSize;
+
+  const query = {
+    workspace: workspaceId,
+    project: projectId,
+    task: taskId,
+    isDeleted: false,
+  };
+
+  const sortOrder = sort === "newest" ? -1 : 1;
+
+  const [comments, total] = await Promise.all([
+    populateComment(
+      Comment.find(query)
+        .sort({ createdAt: sortOrder, _id: sortOrder })
+        .skip(skip)
+        .limit(pageSize),
+    ),
+    Comment.countDocuments(query),
+  ]);
+
+  return {
+    comments,
+    pagination: {
+      total,
+      page: currentPage,
+      limit: pageSize,
+      totalPages: Math.ceil(total / pageSize),
+      hasNextPage: skip + comments.length < total,
+      hasPreviousPage: currentPage > 1,
+    },
+  };
+};
+
+// Update a comment. Only its author can edit it.
+const updateComment = async (
+  workspaceId,
+  projectId,
+  taskId,
+  commentId,
+  userId,
+  content,
+) => {
+  await getProjectAccess(workspaceId, projectId, userId);
+
+  await getActiveTask(workspaceId, projectId, taskId);
+
+  const comment = await getComment(workspaceId, projectId, taskId, commentId);
+
+  if (!comment.author.equals(userId)) {
+    throw new ApiError(403, "Only the comment author can edit this comment.");
+  }
+
+  comment.content = content.trim();
+  comment.editedAt = new Date();
+
+  await comment.save();
+
+  return populateComment(Comment.findById(comment._id));
+};
+
+// Soft-delete a comment.
+// The author or workspace owner/admin can delete it.
+const deleteComment = async (
+  workspaceId,
+  projectId,
+  taskId,
+  commentId,
+  userId,
+) => {
+  const access = await getProjectAccess(workspaceId, projectId, userId);
+
+  await getActiveTask(workspaceId, projectId, taskId);
+
+  const comment = await getComment(workspaceId, projectId, taskId, commentId);
+
+  const isAuthor = comment.author.equals(userId);
+
+  if (!isAuthor && !access.hasWorkspaceAdminAccess) {
+    throw new ApiError(
+      403,
+      "You do not have permission to delete this comment.",
+    );
+  }
+
+  comment.isDeleted = true;
+  comment.deletedAt = new Date();
+  comment.content = "This comment has been deleted.";
+
+  await comment.save();
+
+  return {
+    commentId: comment._id,
+    deleted: true,
+  };
+};
+
+const commentService = {
+  createComment,
+  getTaskComments,
+  updateComment,
+  deleteComment,
+};
+
+export default commentService;
