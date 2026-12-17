@@ -1,0 +1,90 @@
+import {
+  BarChart3,
+  FolderKanban,
+  LayoutDashboard,
+  Settings,
+  Users,
+  X,
+} from "lucide-react";
+
+const navigationItems = [
+  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+  { label: "Workspaces", path: "/workspaces", icon: Users },
+  { label: "Projects", path: "/projects", icon: FolderKanban },
+  { label: "Reports", path: "/reports", icon: BarChart3 },
+  { label: "Settings", path: "/settings", icon: Settings },
+];
+
+function Sidebar({ isOpen = false, onClose, currentPath = "/dashboard" }) {
+  return (
+    <>
+      {isOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation overlay"
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-sidebar transition-transform duration-300 lg:static lg:z-0 lg:translate-x-0 ${
+          isOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex h-16 items-center justify-between border-b border-border px-5 lg:hidden">
+          <span className="font-bold text-foreground">Navigation</span>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation"
+            className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="border-b border-border p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Workspace
+          </p>
+          <p className="mt-2 truncate text-sm font-semibold text-sidebar-foreground">
+            My Workspace
+          </p>
+        </div>
+
+        <nav className="flex-1 space-y-1 p-3" aria-label="Main navigation">
+          {navigationItems.map(({ label, path, icon: Icon }) => {
+            const isActive = currentPath === path;
+
+            return (
+              <a
+                key={path}
+                href={path}
+                onClick={onClose}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  isActive
+                    ? "bg-primary/10 text-primary"
+                    : "text-sidebar-foreground hover:bg-muted"
+                }`}
+              >
+                <Icon size={18} />
+                {label}
+              </a>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-border p-4">
+          <p className="text-xs text-muted-foreground">
+            WorkSync · Better teamwork, together.
+          </p>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+export default Sidebar;
