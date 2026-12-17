@@ -6,7 +6,7 @@ import asyncHandler from "../utils/asyncHandler.js";
 // Get workspace activity.
 export const getWorkspaceActivity = asyncHandler(async (req, res) => {
   const result = await activityLogService.getWorkspaceActivity(
-    req.params.workspaceId,
+    req.validated.params.workspaceId,
     req.user.id,
     req.validated.query,
   );
@@ -25,8 +25,8 @@ export const getWorkspaceActivity = asyncHandler(async (req, res) => {
 // Get project activity.
 export const getProjectActivity = asyncHandler(async (req, res) => {
   const result = await activityLogService.getProjectActivity(
-    req.params.workspaceId,
-    req.params.projectId,
+    req.validated.params.workspaceId,
+    req.validated.params.projectId,
     req.user.id,
     req.validated.query,
   );
@@ -41,9 +41,9 @@ export const getProjectActivity = asyncHandler(async (req, res) => {
 // Get task activity.
 export const getTaskActivity = asyncHandler(async (req, res) => {
   const result = await activityLogService.getTaskActivity(
-    req.params.workspaceId,
-    req.params.projectId,
-    req.params.taskId,
+    req.validated.params.workspaceId,
+    req.validated.params.projectId,
+    req.validated.params.taskId,
     req.user.id,
     req.validated.query,
   );

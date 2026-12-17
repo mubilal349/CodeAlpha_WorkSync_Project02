@@ -30,6 +30,10 @@ const hashInvitationToken = (token) => {
   return createHash("sha256").update(token).digest("hex");
 };
 
+const isDuplicateKeyError = (error) => {
+  return error?.code === 11000;
+};
+
 const getWorkspaceAccess = async (workspaceId, userId) => {
   const workspace = await Workspace.findOne({
     _id: workspaceId,
@@ -85,11 +89,14 @@ const createInvitation = async (
     const existingMembership = await WorkspaceMember.findOne({
       workspace: workspaceId,
       user: existingUser._id,
-      status: "active",
     });
 
-    if (existingMembership) {
+    if (existingMembership?.status === "active") {
       throw new ApiError(409, "This user is already a workspace member.");
+    }
+
+    if (existingMembership?.status === "suspended") {
+      throw new ApiError(403, "This user's workspace membership is suspended.");
     }
   }
 
@@ -118,14 +125,27 @@ const createInvitation = async (
     Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
   );
 
-  const invitation = await Invitation.create({
-    workspace: workspaceId,
-    email: normalizedEmail,
-    role,
-    tokenHash,
-    invitedBy: userId,
-    expiresAt,
-  });
+  let invitation;
+
+  try {
+    invitation = await Invitation.create({
+      workspace: workspaceId,
+      email: normalizedEmail,
+      role,
+      tokenHash,
+      invitedBy: userId,
+      expiresAt,
+    });
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new ApiError(
+        409,
+        "A pending invitation already exists for this email.",
+      );
+    }
+
+    throw error;
+  }
 
   const invitationData = invitation.toObject();
   delete invitationData.tokenHash;
@@ -192,6 +212,7 @@ const acceptInvitation = async (userId, userEmail, token) => {
     let acceptedWorkspaceId;
     let acceptedRole;
     let acceptedWorkspaceName;
+    let acceptedInviterId;
 
     await session.withTransaction(async () => {
       const currentInvitation = await Invitation.findOneAndUpdate(
@@ -231,25 +252,25 @@ const acceptInvitation = async (userId, userEmail, token) => {
         );
       }
 
-      let membership = await WorkspaceMember.findOne({
+      let member = await WorkspaceMember.findOne({
         workspace: currentInvitation.workspace,
         user: userId,
       }).session(session);
 
-      if (membership?.status === "active") {
+      if (member?.status === "active") {
         throw new ApiError(409, "You are already a member of this workspace.");
       }
 
-      if (membership?.status === "suspended") {
+      if (member?.status === "suspended") {
         throw new ApiError(403, "Your workspace membership is suspended.");
       }
 
-      if (membership) {
-        membership.role = currentInvitation.role;
-        membership.status = "active";
-        membership.joinedAt = new Date();
+      if (member) {
+        member.role = currentInvitation.role;
+        member.status = "active";
+        member.joinedAt = new Date();
 
-        await membership.save({ session });
+        await member.save({ session });
       } else {
         const [newMembership] = await WorkspaceMember.create(
           [
@@ -265,13 +286,14 @@ const acceptInvitation = async (userId, userEmail, token) => {
           { session },
         );
 
-        membership = newMembership;
+        member = newMembership;
       }
 
-      acceptedMembership = membership;
+      acceptedMembership = member;
       acceptedWorkspaceId = workspace._id;
       acceptedWorkspaceName = workspace.name;
       acceptedRole = currentInvitation.role;
+      acceptedInviterId = currentInvitation.invitedBy;
     });
 
     await recordInvitationActivity({
@@ -284,11 +306,11 @@ const acceptInvitation = async (userId, userEmail, token) => {
       metadata: {
         memberId: userId,
         role: acceptedRole,
-        invitedBy: acceptedMembership.invitedBy,
+        invitedBy: acceptedInviterId,
       },
     });
 
-    const inviterId = currentInvitation.invitedBy?.toString();
+    const inviterId = acceptedInviterId?.toString();
 
     if (inviterId && inviterId !== userId.toString()) {
       try {

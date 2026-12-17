@@ -10,7 +10,7 @@ import ApiError from "../utils/ApiError.js";
 const getWorkspaceAccess = async (workspaceId, userId) => {
   const workspace = await Workspace.findOne({
     _id: workspaceId,
-    isDeleted: { $ne: true },
+    status: "active",
   });
 
   if (!workspace) {

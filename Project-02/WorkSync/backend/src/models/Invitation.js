@@ -60,13 +60,20 @@ const invitationSchema = new mongoose.Schema(
   },
 );
 
-invitationSchema.index({
-  workspace: 1,
-  email: 1,
-  status: 1,
-});
-
-invitationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+// Prevent multiple pending invitations for the same
+// workspace and email while preserving invitation history.
+invitationSchema.index(
+  {
+    workspace: 1,
+    email: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: "pending",
+    },
+  },
+);
 
 const Invitation = mongoose.model("Invitation", invitationSchema);
 
