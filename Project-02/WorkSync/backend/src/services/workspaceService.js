@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
+import Invitation from "../models/Invitation.js";
 
 import { createNotification } from "./notificationService.js";
 import { NOTIFICATION_TYPES } from "../constants/notifications.js";
@@ -203,31 +204,80 @@ const updateWorkspace = async (workspaceId, userId, updateData) => {
 };
 
 const deleteWorkspace = async (workspaceId, userId) => {
-  const { workspace, membership } = await getActiveWorkspaceMembership(
-    workspaceId,
-    userId,
-  );
+  const session = await mongoose.startSession();
 
-  if (membership.role !== "owner") {
-    throw new ApiError(
-      403,
-      "Only the workspace owner can delete this workspace.",
-    );
+  let deletedWorkspace;
+
+  try {
+    await session.withTransaction(async () => {
+      const workspace = await Workspace.findOne({
+        _id: workspaceId,
+        status: "active",
+      }).session(session);
+
+      if (!workspace) {
+        throw new ApiError(404, "Workspace not found.");
+      }
+
+      const ownerMembership = await WorkspaceMember.findOne({
+        workspace: workspaceId,
+        user: userId,
+        status: "active",
+        role: "owner",
+      }).session(session);
+
+      if (!ownerMembership || !workspace.owner.equals(userId)) {
+        throw new ApiError(
+          403,
+          "Only the workspace owner can delete this workspace.",
+        );
+      }
+
+      workspace.status = "deleted";
+      await workspace.save({ session });
+
+      await WorkspaceMember.updateMany(
+        {
+          workspace: workspaceId,
+          status: "active",
+        },
+        {
+          $set: {
+            status: "removed",
+          },
+        },
+        { session },
+      );
+
+      await Invitation.updateMany(
+        {
+          workspace: workspaceId,
+          status: "pending",
+        },
+        {
+          $set: {
+            status: "revoked",
+          },
+        },
+        { session },
+      );
+
+      deletedWorkspace = workspace;
+    });
+
+    await recordWorkspaceActivity({
+      workspaceId: deletedWorkspace._id,
+      actorId: userId,
+      action: "workspace.deleted",
+      entityType: "workspace",
+      entityId: deletedWorkspace._id,
+      description: `Deleted the workspace "${deletedWorkspace.name}".`,
+    });
+
+    return deletedWorkspace;
+  } finally {
+    await session.endSession();
   }
-
-  workspace.status = "deleted";
-  await workspace.save();
-
-  await recordWorkspaceActivity({
-    workspaceId: workspace._id,
-    actorId: userId,
-    action: "workspace.deleted",
-    entityType: "workspace",
-    entityId: workspace._id,
-    description: `Deleted the workspace "${workspace.name}".`,
-  });
-
-  return workspace;
 };
 
 // Get all active members of a workspace.
@@ -326,7 +376,6 @@ const updateWorkspaceMemberRole = async (
 };
 
 // Remove a member from a workspace.
-// Remove a member from a workspace.
 const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
   const { workspace, membership: actor } = await getActiveWorkspaceMembership(
     workspaceId,
@@ -399,6 +448,7 @@ const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
 
   return target;
 };
+
 const workspaceService = {
   createWorkspace,
   getUserWorkspaces,
