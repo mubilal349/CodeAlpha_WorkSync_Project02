@@ -20,6 +20,9 @@ const envSchema = z
     CLOUDINARY_CLOUD_NAME: z.string().optional(),
     CLOUDINARY_API_KEY: z.string().optional(),
     CLOUDINARY_API_SECRET: z.string().optional(),
+
+    RESEND_API_KEY: z.string().min(1).optional(),
+    EMAIL_FROM: z.string().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     const cloudinaryValues = [
@@ -37,6 +40,18 @@ const envSchema = z
         message:
           "All Cloudinary credentials must be provided when Cloudinary is configured.",
         path: ["CLOUDINARY_CLOUD_NAME"],
+      });
+    }
+
+    const hasResendApiKey = Boolean(data.RESEND_API_KEY);
+    const hasEmailFrom = Boolean(data.EMAIL_FROM);
+
+    if (hasResendApiKey !== hasEmailFrom) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "RESEND_API_KEY and EMAIL_FROM must both be provided when email is configured.",
+        path: ["RESEND_API_KEY"],
       });
     }
   });
