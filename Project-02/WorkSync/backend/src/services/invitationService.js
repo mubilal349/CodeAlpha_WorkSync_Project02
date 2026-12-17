@@ -5,34 +5,44 @@ import Invitation from "../models/Invitation.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
 import User from "../models/User.js";
+
 import { createNotification } from "./notificationService.js";
 import { NOTIFICATION_TYPES } from "../constants/notifications.js";
-
-import ApiError from "../utils/ApiError.js";
 import { createActivityLog } from "./activityLogService.js";
+import emailService from "./emailService.js";
+
+import { env } from "../config/env.js";
+import ApiError from "../utils/ApiError.js";
 
 const INVITATION_EXPIRY_DAYS = 7;
 
-// Record activity without interrupting the main invitation operation.
 const recordInvitationActivity = async (activityData) => {
   try {
     await createActivityLog(activityData);
-  } catch (error) {
+  } catch {
     console.error("Failed to record invitation activity.");
   }
 };
 
-const generateInvitationToken = () => {
-  return randomBytes(32).toString("hex");
-};
+const generateInvitationToken = () => randomBytes(32).toString("hex");
 
-const hashInvitationToken = (token) => {
-  return createHash("sha256").update(token).digest("hex");
-};
+const hashInvitationToken = (token) =>
+  createHash("sha256").update(token).digest("hex");
 
-const isDuplicateKeyError = (error) => {
-  return error?.code === 11000;
-};
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (character) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+
+    return entities[character];
+  });
+
+const isDuplicateKeyError = (error) => error?.code === 11000;
 
 const getWorkspaceAccess = async (workspaceId, userId) => {
   const workspace = await Workspace.findOne({
@@ -57,13 +67,82 @@ const getWorkspaceAccess = async (workspaceId, userId) => {
   return { workspace, membership };
 };
 
-// Create a workspace invitation.
+const sendInvitationEmail = async ({
+  email,
+  workspace,
+  inviter,
+  role,
+  token,
+}) => {
+  const invitationUrl =
+    `${env.CLIENT_URL.replace(/\/+$/, "")}` +
+    `/accept-invitation?token=${encodeURIComponent(token)}`;
+
+  const safeWorkspaceName = escapeHtml(workspace.name);
+  const safeInviterName = escapeHtml(inviter.name);
+  const safeRole = escapeHtml(role);
+
+  await emailService.sendEmail({
+    to: email,
+    subject: `You're invited to join ${workspace.name} on WorkSync`,
+    text: [
+      `Hello,`,
+      "",
+      `${inviter.name} has invited you to join "${workspace.name}" on WorkSync.`,
+      `Your assigned role is: ${role}.`,
+      "",
+      `Accept your invitation: ${invitationUrl}`,
+      "",
+      `This invitation expires in ${INVITATION_EXPIRY_DAYS} days.`,
+      "If you were not expecting this invitation, you can ignore this email.",
+      "",
+      "WorkSync - Better teamwork, together.",
+    ].join("\n"),
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1f2937;">
+        <h2>You're invited to WorkSync!</h2>
+
+        <p>Hello,</p>
+
+        <p>
+          <strong>${safeInviterName}</strong> has invited you to join
+          <strong>${safeWorkspaceName}</strong>.
+        </p>
+
+        <p>Your assigned workspace role is <strong>${safeRole}</strong>.</p>
+
+        <p>
+          <a
+            href="${invitationUrl}"
+            style="display: inline-block; padding: 12px 20px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px;"
+          >
+            Accept Invitation
+          </a>
+        </p>
+
+        <p>This invitation expires in ${INVITATION_EXPIRY_DAYS} days.</p>
+
+        <p>
+          If you were not expecting this invitation, you can safely ignore
+          this email.
+        </p>
+
+        <p>WorkSync - Better teamwork, together.</p>
+      </div>
+    `,
+  });
+};
+
+// Create a workspace invitation and deliver it by email.
 const createInvitation = async (
   workspaceId,
   userId,
   { email, role = "member" },
 ) => {
-  const { membership } = await getWorkspaceAccess(workspaceId, userId);
+  const { workspace, membership } = await getWorkspaceAccess(
+    workspaceId,
+    userId,
+  );
 
   if (!["owner", "admin"].includes(membership.role)) {
     throw new ApiError(
@@ -118,6 +197,12 @@ const createInvitation = async (
     await existingInvitation.save();
   }
 
+  const inviter = await User.findById(userId);
+
+  if (!inviter) {
+    throw new ApiError(404, "Inviting user account not found.");
+  }
+
   const token = generateInvitationToken();
   const tokenHash = hashInvitationToken(token);
 
@@ -147,12 +232,31 @@ const createInvitation = async (
     throw error;
   }
 
+  try {
+    await sendInvitationEmail({
+      email: normalizedEmail,
+      workspace,
+      inviter,
+      role,
+      token,
+    });
+  } catch (error) {
+    // Do not leave an unusable pending invitation.
+    try {
+      await Invitation.deleteOne({ _id: invitation._id });
+    } catch {
+      console.error("Failed to clean up an undelivered invitation.");
+    }
+
+    throw error;
+  }
+
   const invitationData = invitation.toObject();
   delete invitationData.tokenHash;
 
   return {
     invitation: invitationData,
-    invitationToken: token,
+    emailSent: true,
   };
 };
 
@@ -327,7 +431,7 @@ const acceptInvitation = async (userId, userEmail, token) => {
             role: acceptedRole,
           },
         });
-      } catch (error) {
+      } catch {
         console.error("Failed to create invitation acceptance notification.");
       }
     }
