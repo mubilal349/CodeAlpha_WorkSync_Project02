@@ -37,6 +37,43 @@ const login = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, result, "You have logged in successfully."));
 });
 
+// Request a password-reset email
+const forgotPassword = asyncHandler(async (req, res) => {
+  const { email } = req.validated.body;
+
+  const result = await authService.forgotPassword({ email });
+
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        result,
+        "If an account exists with that email, a password reset link will be sent.",
+      ),
+    );
+});
+
+// Reset password using the supplied token
+const resetPassword = asyncHandler(async (req, res) => {
+  const { token, password } = req.validated.body;
+
+  const result = await authService.resetPassword({
+    token,
+    password,
+  });
+
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        result,
+        "Your password has been reset successfully.",
+      ),
+    );
+});
+
 // Get the authenticated user's profile
 const getCurrentUser = asyncHandler(async (req, res) => {
   const user = await authService.getCurrentUser(req.user.id);
@@ -49,6 +86,8 @@ const getCurrentUser = asyncHandler(async (req, res) => {
 const authController = {
   register,
   login,
+  forgotPassword,
+  resetPassword,
   getCurrentUser,
 };
 

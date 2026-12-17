@@ -55,4 +55,24 @@ const forgotPasswordSchema = z.object({
   query: z.object({}),
 });
 
-export { registerSchema, loginSchema, forgotPasswordSchema };
+const resetPasswordSchema = z.object({
+  body: z.object({
+    token: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/i, "Invalid or expired password reset token."),
+
+    password: z
+      .string()
+      .min(8, "Password must contain at least 8 characters.")
+      .max(128, "Password cannot exceed 128 characters."),
+  }),
+  params: z.object({}),
+  query: z.object({}),
+});
+
+export {
+  registerSchema,
+  loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+};

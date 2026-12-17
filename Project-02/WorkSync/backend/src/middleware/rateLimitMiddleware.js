@@ -62,4 +62,29 @@ const registerRateLimiter = rateLimit({
   },
 });
 
-export { generalRateLimiter, loginRateLimiter, registerRateLimiter };
+// Password-reset rate limiter
+const passwordResetRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+
+  handler: (req, res) => {
+    return res
+      .status(429)
+      .json(
+        new ApiResponse(
+          429,
+          null,
+          "Too many password reset requests. Please try again after 15 minutes.",
+        ),
+      );
+  },
+});
+
+export {
+  generalRateLimiter,
+  loginRateLimiter,
+  registerRateLimiter,
+  passwordResetRateLimiter,
+};

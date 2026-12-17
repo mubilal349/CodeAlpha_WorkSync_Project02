@@ -8,9 +8,15 @@ import { protect } from "../middleware/authMiddleware.js";
 import {
   loginRateLimiter,
   registerRateLimiter,
+  passwordResetRateLimiter,
 } from "../middleware/rateLimitMiddleware.js";
 
-import { registerSchema, loginSchema } from "../validators/authValidator.js";
+import {
+  registerSchema,
+  loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from "../validators/authValidator.js";
 
 const router = Router();
 
@@ -28,6 +34,22 @@ router.post(
   loginRateLimiter,
   validateMiddleware(loginSchema),
   authController.login,
+);
+
+// Request password-reset email
+router.post(
+  "/forgot-password",
+  passwordResetRateLimiter,
+  validateMiddleware(forgotPasswordSchema),
+  authController.forgotPassword,
+);
+
+// Reset password using token
+router.post(
+  "/reset-password",
+  passwordResetRateLimiter,
+  validateMiddleware(resetPasswordSchema),
+  authController.resetPassword,
 );
 
 // Protected current-user route

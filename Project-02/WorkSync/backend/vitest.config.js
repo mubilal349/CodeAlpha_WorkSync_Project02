@@ -9,6 +9,7 @@ export default defineConfig({
       "tests/auth.test.js",
       "tests/authMiddleware.test.js",
       "tests/workspace.test.js",
+      "tests/authPasswordReset.test.js",
     ],
 
     setupFiles: ["./tests/setup.js"],

@@ -31,6 +31,18 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    passwordResetToken: {
+      type: String,
+      default: undefined,
+      select: false,
+    },
+
+    passwordResetExpires: {
+      type: Date,
+      default: undefined,
+      select: false,
+    },
+
     avatar: {
       type: String,
       default: null,
@@ -67,6 +79,8 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform(doc, ret) {
         delete ret.password;
+        delete ret.passwordResetToken;
+        delete ret.passwordResetExpires;
         return ret;
       },
     },
