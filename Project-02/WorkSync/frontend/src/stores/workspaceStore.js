@@ -2,6 +2,19 @@ import { create } from "zustand";
 
 import workspaceService from "../services/workspaceService";
 
+const ACTIVE_WORKSPACE_KEY = "worksync-active-workspace";
+
+const getStoredActiveWorkspaceId = () =>
+  localStorage.getItem(ACTIVE_WORKSPACE_KEY);
+
+const saveActiveWorkspaceId = (workspaceId) => {
+  if (workspaceId) {
+    localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
+  } else {
+    localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
+  }
+};
+
 const useWorkspaceStore = create((set, get) => ({
   workspaces: [],
   activeWorkspace: null,
@@ -11,7 +24,6 @@ const useWorkspaceStore = create((set, get) => ({
   error: null,
   hasLoaded: false,
 
-  // Fetch all workspaces belonging to the authenticated user.
   fetchWorkspaces: async ({ force = false } = {}) => {
     if (get().isLoading) {
       return get().workspaces;
@@ -26,14 +38,18 @@ const useWorkspaceStore = create((set, get) => ({
     try {
       const workspaces = await workspaceService.getWorkspaces();
 
+      const storedWorkspaceId = getStoredActiveWorkspaceId();
       const currentActiveWorkspace = get().activeWorkspace;
 
       const activeWorkspace =
+        workspaces.find((workspace) => workspace._id === storedWorkspaceId) ||
         workspaces.find(
           (workspace) => workspace._id === currentActiveWorkspace?._id,
         ) ||
         workspaces[0] ||
         null;
+
+      saveActiveWorkspaceId(activeWorkspace?._id);
 
       set({
         workspaces,
@@ -54,9 +70,9 @@ const useWorkspaceStore = create((set, get) => ({
     }
   },
 
-  // Select an existing workspace.
   setActiveWorkspace: (workspace) => {
     if (!workspace) {
+      saveActiveWorkspaceId(null);
       set({ activeWorkspace: null });
       return;
     }
@@ -64,11 +80,15 @@ const useWorkspaceStore = create((set, get) => ({
     const exists = get().workspaces.some((item) => item._id === workspace._id);
 
     if (exists) {
-      set({ activeWorkspace: workspace, error: null });
+      saveActiveWorkspaceId(workspace._id);
+
+      set({
+        activeWorkspace: workspace,
+        error: null,
+      });
     }
   },
 
-  // Fetch and select a specific workspace.
   fetchWorkspaceById: async (workspaceId) => {
     if (!workspaceId) {
       throw new Error("A workspace ID is required.");
@@ -78,6 +98,8 @@ const useWorkspaceStore = create((set, get) => ({
 
     try {
       const workspace = await workspaceService.getWorkspaceById(workspaceId);
+
+      saveActiveWorkspaceId(workspace._id);
 
       set((state) => {
         const exists = state.workspaces.some(
@@ -107,12 +129,13 @@ const useWorkspaceStore = create((set, get) => ({
     }
   },
 
-  // Create a workspace and make it active.
   createWorkspace: async (workspaceData) => {
     set({ isCreating: true, error: null });
 
     try {
       const workspace = await workspaceService.createWorkspace(workspaceData);
+
+      saveActiveWorkspaceId(workspace._id);
 
       set((state) => ({
         workspaces: [workspace, ...state.workspaces],
@@ -133,8 +156,9 @@ const useWorkspaceStore = create((set, get) => ({
     }
   },
 
-  // Clear workspace state when the user logs out.
-  clearWorkspaces: () =>
+  clearWorkspaces: () => {
+    saveActiveWorkspaceId(null);
+
     set({
       workspaces: [],
       activeWorkspace: null,
@@ -142,7 +166,8 @@ const useWorkspaceStore = create((set, get) => ({
       isCreating: false,
       error: null,
       hasLoaded: false,
-    }),
+    });
+  },
 
   clearError: () => set({ error: null }),
 }));
