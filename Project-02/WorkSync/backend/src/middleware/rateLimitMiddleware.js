@@ -82,9 +82,30 @@ const passwordResetRateLimiter = rateLimit({
   },
 });
 
+// Email-verification rate limiter
+const emailVerificationRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+
+  handler: (req, res) => {
+    return res
+      .status(429)
+      .json(
+        new ApiResponse(
+          429,
+          null,
+          "Too many email verification requests. Please try again after 15 minutes.",
+        ),
+      );
+  },
+});
+
 export {
   generalRateLimiter,
   loginRateLimiter,
   registerRateLimiter,
   passwordResetRateLimiter,
+  emailVerificationRateLimiter,
 };

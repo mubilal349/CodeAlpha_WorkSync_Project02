@@ -43,6 +43,18 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    emailVerificationToken: {
+      type: String,
+      default: undefined,
+      select: false,
+    },
+
+    emailVerificationExpires: {
+      type: Date,
+      default: undefined,
+      select: false,
+    },
+
     avatar: {
       type: String,
       default: null,
@@ -81,6 +93,8 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.passwordResetToken;
         delete ret.passwordResetExpires;
+        delete ret.emailVerificationToken;
+        delete ret.emailVerificationExpires;
         return ret;
       },
     },
