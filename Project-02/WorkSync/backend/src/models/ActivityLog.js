@@ -106,13 +106,63 @@ activityLogSchema.index({ workspace: 1, createdAt: -1 });
 activityLogSchema.index({ project: 1, createdAt: -1 });
 activityLogSchema.index({ task: 1, createdAt: -1 });
 
-// Prevent accidental modification of historical activity records.
-activityLogSchema.pre("findOneAndUpdate", function () {
-  throw new Error("Activity logs cannot be modified.");
+// Activity records are append-only.
+// New records can be created, but existing records cannot be saved again.
+activityLogSchema.pre("save", function () {
+  if (!this.isNew) {
+    throw new Error("Activity logs cannot be modified.");
+  }
 });
 
-activityLogSchema.pre("findOneAndDelete", function () {
-  throw new Error("Activity logs cannot be deleted.");
+// Block document-level update and delete operations.
+activityLogSchema.pre(
+  "updateOne",
+  { document: true, query: false },
+  function () {
+    throw new Error("Activity logs cannot be modified.");
+  },
+);
+
+activityLogSchema.pre(
+  "deleteOne",
+  { document: true, query: false },
+  function () {
+    throw new Error("Activity logs cannot be deleted.");
+  },
+);
+
+// Block query-level update and replacement operations.
+const immutableUpdateOperations = [
+  "update",
+  "updateOne",
+  "updateMany",
+  "findOneAndUpdate",
+  "replaceOne",
+  "findOneAndReplace",
+];
+
+for (const operation of immutableUpdateOperations) {
+  activityLogSchema.pre(operation, function () {
+    throw new Error("Activity logs cannot be modified.");
+  });
+}
+
+// Block query-level delete operations.
+const immutableDeleteOperations = [
+  "deleteOne",
+  "deleteMany",
+  "findOneAndDelete",
+];
+
+for (const operation of immutableDeleteOperations) {
+  activityLogSchema.pre(operation, function () {
+    throw new Error("Activity logs cannot be deleted.");
+  });
+}
+
+// Block bulk operations that could bypass individual query middleware.
+activityLogSchema.pre("bulkWrite", function () {
+  throw new Error("Bulk operations on activity logs are not allowed.");
 });
 
 const ActivityLog = mongoose.model("ActivityLog", activityLogSchema);
