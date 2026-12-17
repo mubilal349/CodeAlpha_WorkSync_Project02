@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import React from "react";
 
 import Loader from "../components/common/Loader";
 import useAuth from "../hooks/useAuth";
