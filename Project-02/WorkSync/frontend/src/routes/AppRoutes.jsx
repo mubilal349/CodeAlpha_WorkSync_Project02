@@ -9,6 +9,7 @@ import LoginPage from "../pages/auth/LoginPage";
 import RegisterPage from "../pages/auth/RegisterPage";
 import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
+import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -61,15 +62,7 @@ function AppRoutes() {
             }
           />
 
-          <Route
-            path={ROUTES.WORKSPACES}
-            element={
-              <PlaceholderPage
-                title="Workspaces"
-                description="Manage your team workspaces here."
-              />
-            }
-          />
+          <Route path={ROUTES.WORKSPACES} element={<WorkspacesPage />} />
 
           <Route
             path={ROUTES.PROJECTS}
