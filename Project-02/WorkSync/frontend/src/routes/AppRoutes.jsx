@@ -6,6 +6,7 @@ import ProtectedRoute from "./ProtectedRoute";
 import PublicRoute from "./PublicRoute";
 
 import LoginPage from "../pages/auth/LoginPage";
+import RegisterPage from "../pages/auth/RegisterPage";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -37,15 +38,7 @@ function AppRoutes() {
           }
         />
         <Route path={ROUTES.LOGIN} element={<LoginPage />} />
-        <Route
-          path={ROUTES.REGISTER}
-          element={
-            <PlaceholderPage
-              title="Create account"
-              description="The registration page will be implemented soon."
-            />
-          }
-        />
+        <Route path={ROUTES.REGISTER} element={<RegisterPage />} />
         <Route
           path={ROUTES.FORGOT_PASSWORD}
           element={
