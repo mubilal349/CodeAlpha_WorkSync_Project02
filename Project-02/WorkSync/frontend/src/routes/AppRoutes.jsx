@@ -5,6 +5,8 @@ import ROUTES from "../constants/routes";
 import ProtectedRoute from "./ProtectedRoute";
 import PublicRoute from "./PublicRoute";
 
+import LoginPage from "../pages/auth/LoginPage";
+
 function PlaceholderPage({ title, description }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
@@ -34,15 +36,7 @@ function AppRoutes() {
             />
           }
         />
-        <Route
-          path={ROUTES.LOGIN}
-          element={
-            <PlaceholderPage
-              title="Login"
-              description="The login page will be implemented next."
-            />
-          }
-        />
+        <Route path={ROUTES.LOGIN} element={<LoginPage />} />
         <Route
           path={ROUTES.REGISTER}
           element={
