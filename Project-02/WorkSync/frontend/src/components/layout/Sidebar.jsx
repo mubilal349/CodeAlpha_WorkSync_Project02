@@ -6,6 +6,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const navigationItems = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -15,7 +16,12 @@ const navigationItems = [
   { label: "Settings", path: "/settings", icon: Settings },
 ];
 
-function Sidebar({ isOpen = false, onClose, currentPath = "/dashboard" }) {
+function Sidebar({
+  isOpen = false,
+  onClose,
+  currentPath = "/dashboard",
+  activeWorkspace,
+}) {
   return (
     <>
       {isOpen && (
@@ -49,19 +55,22 @@ function Sidebar({ isOpen = false, onClose, currentPath = "/dashboard" }) {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Workspace
           </p>
+
           <p className="mt-2 truncate text-sm font-semibold text-sidebar-foreground">
-            My Workspace
+            {activeWorkspace?.name || "No workspace selected"}
           </p>
         </div>
 
         <nav className="flex-1 space-y-1 p-3" aria-label="Main navigation">
           {navigationItems.map(({ label, path, icon: Icon }) => {
-            const isActive = currentPath === path;
+            const isActive =
+              currentPath === path ||
+              (path !== "/dashboard" && currentPath.startsWith(`${path}/`));
 
             return (
-              <a
+              <Link
                 key={path}
-                href={path}
+                to={path}
                 onClick={onClose}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
@@ -72,7 +81,7 @@ function Sidebar({ isOpen = false, onClose, currentPath = "/dashboard" }) {
               >
                 <Icon size={18} />
                 {label}
-              </a>
+              </Link>
             );
           })}
         </nav>

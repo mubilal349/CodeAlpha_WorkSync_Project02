@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff, LockKeyhole, Mail, Workflow } from "lucide-react";
+import { Eye, EyeOff, Workflow } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 

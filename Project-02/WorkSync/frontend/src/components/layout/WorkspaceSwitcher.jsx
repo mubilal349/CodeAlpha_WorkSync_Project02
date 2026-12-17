@@ -1,16 +1,18 @@
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useState } from "react";
+import { Check, ChevronsUpDown, Plus, RefreshCw } from "lucide-react";
 
 function WorkspaceSwitcher({
   workspaces = [],
   activeWorkspace,
   onWorkspaceChange,
   onCreateWorkspace,
+  isLoading = false,
+  error = null,
+  onRetry,
 }) {
   const [isOpen, setIsOpen] = useState(false);
 
-  const currentWorkspace = activeWorkspace ||
-    workspaces[0] || { _id: "default", name: "My Workspace" };
+  const currentWorkspace = activeWorkspace || workspaces[0] || null;
 
   return (
     <div className="relative w-full">
@@ -22,17 +24,25 @@ function WorkspaceSwitcher({
         className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition hover:bg-muted"
       >
         <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary">
-          {currentWorkspace.name?.charAt(0).toUpperCase() || "W"}
+          {currentWorkspace?.name?.charAt(0).toUpperCase() || "W"}
         </div>
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">
-            {currentWorkspace.name}
+            {currentWorkspace?.name ||
+              (isLoading ? "Loading workspaces..." : "No workspace")}
           </p>
-          <p className="text-xs text-muted-foreground">Current workspace</p>
+
+          <p className="text-xs text-muted-foreground">
+            {isLoading
+              ? "Please wait"
+              : currentWorkspace
+                ? "Current workspace"
+                : "Create your first workspace"}
+          </p>
         </div>
 
-        <ChevronsUpDown size={17} className="text-muted-foreground" />
+        <ChevronsUpDown size={17} className="shrink-0 text-muted-foreground" />
       </button>
 
       {isOpen && (
@@ -41,33 +51,64 @@ function WorkspaceSwitcher({
             Your workspaces
           </p>
 
-          <div role="listbox" aria-label="Select workspace">
-            {workspaces.map((workspace) => {
-              const isActive = workspace._id === currentWorkspace._id;
+          {isLoading && (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              Loading your workspaces...
+            </p>
+          )}
 
-              return (
+          {!isLoading && error && (
+            <div className="px-2 py-3">
+              <p className="text-sm text-destructive">{error}</p>
+
+              {onRetry && (
                 <button
-                  key={workspace._id}
                   type="button"
-                  role="option"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    onWorkspaceChange?.(workspace);
-                    setIsOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-foreground hover:bg-muted"
+                  onClick={onRetry}
+                  className="mt-2 flex items-center gap-2 text-sm font-medium text-primary hover:opacity-80"
                 >
-                  <span className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
-                    {workspace.name?.charAt(0).toUpperCase() || "W"}
-                  </span>
-
-                  <span className="flex-1 truncate">{workspace.name}</span>
-
-                  {isActive && <Check size={16} className="text-primary" />}
+                  <RefreshCw size={14} />
+                  Try again
                 </button>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          )}
+
+          {!isLoading && !error && workspaces.length === 0 && (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              You haven't joined any workspaces yet.
+            </p>
+          )}
+
+          {!isLoading && !error && workspaces.length > 0 && (
+            <div role="listbox" aria-label="Select workspace">
+              {workspaces.map((workspace) => {
+                const isActive = workspace._id === currentWorkspace?._id;
+
+                return (
+                  <button
+                    key={workspace._id}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      onWorkspaceChange?.(workspace);
+                      setIsOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-foreground hover:bg-muted"
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
+                      {workspace.name?.charAt(0).toUpperCase() || "W"}
+                    </span>
+
+                    <span className="flex-1 truncate">{workspace.name}</span>
+
+                    {isActive && <Check size={16} className="text-primary" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {onCreateWorkspace && (
             <button

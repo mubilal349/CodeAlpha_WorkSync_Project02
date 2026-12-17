@@ -68,7 +68,11 @@ function RegisterPage() {
   const onSubmit = async (values) => {
     clearError();
 
-    const { confirmPassword, ...userData } = values;
+    const userData = {
+      name: values.name,
+      email: values.email,
+      password: values.password,
+    };
 
     try {
       await registerUser(userData);

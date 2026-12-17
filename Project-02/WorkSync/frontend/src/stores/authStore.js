@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import authService from "../services/authService";
+import useWorkspaceStore from "./workspaceStore";
 
 const TOKEN_KEY = "worksync-token";
 const USER_KEY = "worksync-user";
@@ -138,6 +139,7 @@ const useAuthStore = create((set, get) => ({
         return user;
       } catch (error) {
         clearSession();
+        useWorkspaceStore.getState().clearWorkspaces();
 
         set({
           user: null,
@@ -182,6 +184,8 @@ const useAuthStore = create((set, get) => ({
   // Clear the current session.
   logout: () => {
     clearSession();
+
+    useWorkspaceStore.getState().clearWorkspaces();
 
     set({
       user: null,
