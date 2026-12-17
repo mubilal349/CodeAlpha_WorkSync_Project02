@@ -7,6 +7,8 @@ import PublicRoute from "./PublicRoute";
 
 import LoginPage from "../pages/auth/LoginPage";
 import RegisterPage from "../pages/auth/RegisterPage";
+import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -37,18 +39,15 @@ function AppRoutes() {
             />
           }
         />
+
         <Route path={ROUTES.LOGIN} element={<LoginPage />} />
         <Route path={ROUTES.REGISTER} element={<RegisterPage />} />
-        <Route
-          path={ROUTES.FORGOT_PASSWORD}
-          element={
-            <PlaceholderPage
-              title="Reset password"
-              description="Password recovery will be implemented soon."
-            />
-          }
-        />
       </Route>
+
+      {/* Password recovery is accessible to authenticated users too. */}
+      <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
+
+      <Route path={ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
@@ -61,6 +60,7 @@ function AppRoutes() {
               />
             }
           />
+
           <Route
             path={ROUTES.WORKSPACES}
             element={
@@ -70,6 +70,7 @@ function AppRoutes() {
               />
             }
           />
+
           <Route
             path={ROUTES.PROJECTS}
             element={
@@ -79,6 +80,7 @@ function AppRoutes() {
               />
             }
           />
+
           <Route
             path={ROUTES.PROFILE_SETTINGS}
             element={
@@ -88,6 +90,7 @@ function AppRoutes() {
               />
             }
           />
+
           <Route
             path={ROUTES.ACCOUNT_SETTINGS}
             element={
