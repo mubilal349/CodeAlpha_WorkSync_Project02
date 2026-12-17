@@ -23,6 +23,11 @@ const envSchema = z
 
     RESEND_API_KEY: z.string().min(1).optional(),
     EMAIL_FROM: z.string().min(1).optional(),
+
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().positive().optional(),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     const cloudinaryValues = [
@@ -52,6 +57,26 @@ const envSchema = z
         message:
           "RESEND_API_KEY and EMAIL_FROM must both be provided when email is configured.",
         path: ["RESEND_API_KEY"],
+      });
+    }
+
+    const smtpValues = [
+      data.SMTP_HOST,
+      data.SMTP_PORT,
+      data.SMTP_USER,
+      data.SMTP_PASS,
+    ];
+
+    const hasAnySmtpValue = smtpValues.some((value) => value !== undefined);
+
+    const hasAllSmtpValues = smtpValues.every((value) => value !== undefined);
+
+    if (hasAnySmtpValue && !hasAllSmtpValues) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "All SMTP credentials must be provided when SMTP is configured.",
+        path: ["SMTP_HOST"],
       });
     }
   });
