@@ -15,6 +15,29 @@ const workspaceService = {
     const response = await api.post("/workspaces", workspaceData);
     return response.data.data;
   },
+
+  async getWorkspaceMembers(workspaceId) {
+    const response = await api.get(`/workspaces/${workspaceId}/members`);
+
+    return response.data.data;
+  },
+
+  async updateWorkspaceMemberRole(workspaceId, memberId, role) {
+    const response = await api.patch(
+      `/workspaces/${workspaceId}/members/${memberId}`,
+      { role },
+    );
+
+    return response.data.data;
+  },
+
+  async removeWorkspaceMember(workspaceId, memberId) {
+    const response = await api.delete(
+      `/workspaces/${workspaceId}/members/${memberId}`,
+    );
+
+    return response.data.data;
+  },
 };
 
 export default workspaceService;
