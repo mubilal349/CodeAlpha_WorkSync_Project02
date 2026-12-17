@@ -109,13 +109,43 @@ const getUserWorkspaces = async (userId) => {
     })
     .sort({ createdAt: -1 });
 
-  return memberships
-    .filter((membership) => membership.workspace)
-    .map((membership) => ({
-      ...membership.workspace.toObject(),
-      membershipRole: membership.role,
-      joinedAt: membership.joinedAt,
-    }));
+  const activeWorkspaces = memberships.filter(
+    (membership) => membership.workspace,
+  );
+
+  if (activeWorkspaces.length === 0) {
+    return [];
+  }
+
+  const workspaceIds = activeWorkspaces.map(
+    (membership) => membership.workspace._id,
+  );
+
+  const memberCounts = await WorkspaceMember.aggregate([
+    {
+      $match: {
+        workspace: { $in: workspaceIds },
+        status: "active",
+      },
+    },
+    {
+      $group: {
+        _id: "$workspace",
+        memberCount: { $sum: 1 },
+      },
+    },
+  ]);
+
+  const memberCountMap = new Map(
+    memberCounts.map((item) => [item._id.toString(), item.memberCount]),
+  );
+
+  return activeWorkspaces.map((membership) => ({
+    ...membership.workspace.toObject(),
+    membershipRole: membership.role,
+    joinedAt: membership.joinedAt,
+    memberCount: memberCountMap.get(membership.workspace._id.toString()) || 0,
+  }));
 };
 
 const getWorkspaceById = async (workspaceId, userId) => {

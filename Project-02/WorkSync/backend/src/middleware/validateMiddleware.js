@@ -3,7 +3,7 @@ import ApiError from "../utils/ApiError.js";
 const validateMiddleware = (schema) => {
   return (req, res, next) => {
     const validationResult = schema.safeParse({
-      body: req.body,
+      body: req.body ?? {},
       params: req.params,
       query: req.query,
     });
