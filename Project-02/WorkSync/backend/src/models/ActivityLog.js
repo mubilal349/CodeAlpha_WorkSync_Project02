@@ -36,6 +36,7 @@ const activityLogSchema = new mongoose.Schema(
       enum: [
         "workspace.created",
         "workspace.updated",
+        "workspace.deleted",
         "workspace.member_added",
         "workspace.member_removed",
         "workspace.member_role_updated",

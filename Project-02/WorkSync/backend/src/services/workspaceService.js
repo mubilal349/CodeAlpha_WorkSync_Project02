@@ -218,6 +218,15 @@ const deleteWorkspace = async (workspaceId, userId) => {
   workspace.status = "deleted";
   await workspace.save();
 
+  await recordWorkspaceActivity({
+    workspaceId: workspace._id,
+    actorId: userId,
+    action: "workspace.deleted",
+    entityType: "workspace",
+    entityId: workspace._id,
+    description: `Deleted the workspace "${workspace.name}".`,
+  });
+
   return workspace;
 };
 
