@@ -14,6 +14,9 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
 
+  --color-danger: var(--danger);
+  --color-danger-foreground: #ffffff;
+
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
 }

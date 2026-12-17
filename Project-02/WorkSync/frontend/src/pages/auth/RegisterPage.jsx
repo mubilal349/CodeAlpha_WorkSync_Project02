@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Workflow } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -38,6 +38,9 @@ function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const destination = location.state?.from || ROUTES.DASHBOARD;
 
   const {
     register: registerUser,
@@ -62,7 +65,7 @@ function RegisterPage() {
   });
 
   if (isAuthenticated) {
-    return <Navigate to={ROUTES.DASHBOARD} replace />;
+    return <Navigate to={destination} replace />;
   }
 
   const onSubmit = async (values) => {
@@ -76,7 +79,7 @@ function RegisterPage() {
 
     try {
       await registerUser(userData);
-      navigate(ROUTES.DASHBOARD, { replace: true });
+      navigate(destination, { replace: true });
     } catch {
       // Display the registration error from the auth store.
     }
@@ -209,6 +212,7 @@ function RegisterPage() {
               Already have an account?{" "}
               <Link
                 to={ROUTES.LOGIN}
+                state={{ from: location.state?.from }}
                 className="font-semibold text-primary hover:underline"
               >
                 Sign in

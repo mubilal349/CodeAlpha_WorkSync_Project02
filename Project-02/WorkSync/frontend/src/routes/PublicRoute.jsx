@@ -1,9 +1,13 @@
-import { Navigate, Outlet } from "react-router-dom";
 import React from "react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+
 import Loader from "../components/common/Loader";
+import ROUTES from "../constants/routes";
 import useAuth from "../hooks/useAuth";
 
 function PublicRoute() {
+  const location = useLocation();
+
   const { isAuthenticated, isInitializing, initializeAuth } = useAuth();
 
   React.useEffect(() => {
@@ -15,7 +19,7 @@ function PublicRoute() {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={location.state?.from || ROUTES.DASHBOARD} replace />;
   }
 
   return <Outlet />;

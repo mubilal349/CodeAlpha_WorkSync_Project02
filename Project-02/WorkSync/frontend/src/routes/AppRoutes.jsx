@@ -10,6 +10,7 @@ import RegisterPage from "../pages/auth/RegisterPage";
 import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
 import WorkspacesPage from "../pages/workspace/WorkspacesPage";
+import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -51,6 +52,12 @@ function AppRoutes() {
       <Route path={ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
 
       <Route element={<ProtectedRoute />}>
+        {/* Invitation acceptance is protected but outside the app layout. */}
+        <Route
+          path={ROUTES.ACCEPT_INVITATION}
+          element={<AcceptInvitationPage />}
+        />
+
         <Route element={<AppLayout />}>
           <Route
             path={ROUTES.DASHBOARD}

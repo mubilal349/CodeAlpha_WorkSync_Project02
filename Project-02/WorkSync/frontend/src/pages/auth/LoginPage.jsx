@@ -30,6 +30,8 @@ function LoginPage() {
 
   const { login, isAuthenticated, isLoading, error, clearError } = useAuth();
 
+  const destination = location.state?.from || ROUTES.DASHBOARD;
+
   const {
     register,
     handleSubmit,
@@ -43,7 +45,7 @@ function LoginPage() {
   });
 
   if (isAuthenticated) {
-    return <Navigate to={ROUTES.DASHBOARD} replace />;
+    return <Navigate to={destination} replace />;
   }
 
   const onSubmit = async (values) => {
@@ -51,8 +53,6 @@ function LoginPage() {
 
     try {
       await login(values);
-
-      const destination = location.state?.from?.pathname || ROUTES.DASHBOARD;
 
       navigate(destination, { replace: true });
     } catch {
@@ -174,6 +174,7 @@ function LoginPage() {
               Don&apos;t have an account?{" "}
               <Link
                 to={ROUTES.REGISTER}
+                state={{ from: location.state?.from }}
                 className="font-semibold text-primary hover:underline"
               >
                 Create an account
