@@ -14,6 +14,7 @@ import {
   Plus,
   Lock,
   Globe,
+  Pencil,
 } from "lucide-react";
 
 import useWorkspaceStore from "../../stores/workspaceStore";
@@ -56,6 +57,16 @@ function formatDate(date) {
   });
 }
 
+function toDateInputValue(date) {
+  if (!date) return "";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) return "";
+
+  return parsedDate.toISOString().slice(0, 10);
+}
+
 function getErrorMessage(error) {
   return (
     error?.response?.data?.message ||
@@ -90,7 +101,7 @@ function getStatusIcon(status) {
   }
 }
 
-function ProjectCard({ project, onOpen }) {
+function ProjectCard({ project, onOpen, onEdit }) {
   const StatusIcon = getStatusIcon(project.status);
   const dueDate = formatDate(project.dueDate);
 
@@ -162,9 +173,14 @@ function ProjectCard({ project, onOpen }) {
         </p>
       </div>
 
-      <div className="mt-4 border-t flex  justify-center border-border pt-3">
+      <div className="mt-4 flex flex-wrap justify-center gap-2 border-t border-border pt-3">
         <Button type="button" size="sm" onClick={onOpen}>
           View project details
+        </Button>
+
+        <Button type="button" size="sm" variant="outline" onClick={onEdit}>
+          <Pencil size={14} />
+          Edit
         </Button>
       </div>
     </article>
@@ -198,7 +214,6 @@ function ProjectCreationModal({ isOpen, onClose, workspaceId, onCreated }) {
 
   const validateForm = () => {
     const nextErrors = {};
-
     const name = form.name.trim();
 
     if (name.length < 2) {
@@ -385,6 +400,246 @@ function ProjectCreationModal({ isOpen, onClose, workspaceId, onCreated }) {
   );
 }
 
+function EditProjectModal({
+  isOpen,
+  onClose,
+  workspaceId,
+  project,
+  onUpdated,
+}) {
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [status, setStatus] = useState("active");
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && project) {
+      setForm({
+        name: project.name || "",
+        description: project.description || "",
+        visibility: project.visibility || "workspace",
+        startDate: toDateInputValue(project.startDate),
+        dueDate: toDateInputValue(project.dueDate),
+      });
+
+      setStatus(project.status || "active");
+      setErrors({});
+      setSubmitError("");
+    }
+  }, [isOpen, project]);
+
+  const updateField = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: "" }));
+    setSubmitError("");
+  };
+
+  const validateForm = () => {
+    const nextErrors = {};
+    const name = form.name.trim();
+
+    if (name.length < 2) {
+      nextErrors.name = "Project name must contain at least 2 characters.";
+    } else if (name.length > 100) {
+      nextErrors.name = "Project name cannot exceed 100 characters.";
+    }
+
+    if (form.description.length > 1000) {
+      nextErrors.description = "Description cannot exceed 1000 characters.";
+    }
+
+    if (form.startDate && form.dueDate && form.dueDate < form.startDate) {
+      nextErrors.dueDate = "Due date cannot be earlier than start date.";
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (!validateForm() || !workspaceId || !project?._id) return;
+
+    setIsSubmitting(true);
+    setSubmitError("");
+
+    const updateData = {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      visibility: form.visibility,
+      status,
+      startDate: form.startDate || null,
+      dueDate: form.dueDate || null,
+    };
+
+    try {
+      const result = await projectService.updateProject(
+        workspaceId,
+        project._id,
+        updateData,
+      );
+
+      onUpdated(result?.project || result);
+      onClose();
+    } catch (error) {
+      setSubmitError(
+        error?.response?.data?.message ||
+          "Unable to update project. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Edit project"
+      description="Update your project information and settings."
+      size="lg"
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {submitError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
+          >
+            {submitError}
+          </div>
+        )}
+
+        <Input
+          label="Project name"
+          name="name"
+          value={form.name}
+          onChange={(event) => updateField("name", event.target.value)}
+          error={errors.name}
+          required
+          maxLength={100}
+        />
+
+        <Textarea
+          label="Description"
+          name="description"
+          value={form.description}
+          onChange={(event) => updateField("description", event.target.value)}
+          error={errors.description}
+          rows={4}
+          maxLength={1000}
+        />
+
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-foreground">
+            Project visibility
+          </label>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => updateField("visibility", "workspace")}
+              className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-colors ${
+                form.visibility === "workspace"
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:border-primary/40"
+              }`}
+            >
+              <Globe size={19} className="mt-0.5 shrink-0 text-primary" />
+
+              <span>
+                <span className="block text-sm font-semibold text-foreground">
+                  Workspace
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Accessible to workspace members.
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => updateField("visibility", "private")}
+              className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-colors ${
+                form.visibility === "private"
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:border-primary/40"
+              }`}
+            >
+              <Lock size={19} className="mt-0.5 shrink-0 text-primary" />
+
+              <span>
+                <span className="block text-sm font-semibold text-foreground">
+                  Private
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Accessible only to authorized project members and workspace
+                  admins.
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label
+            htmlFor="project-status"
+            className="block text-sm font-medium text-foreground"
+          >
+            Project status
+          </label>
+
+          <select
+            id="project-status"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+            className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
+          >
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input
+            label="Start date"
+            name="startDate"
+            type="date"
+            value={form.startDate}
+            onChange={(event) => updateField("startDate", event.target.value)}
+          />
+
+          <Input
+            label="Due date"
+            name="dueDate"
+            type="date"
+            value={form.dueDate}
+            onChange={(event) => updateField("dueDate", event.target.value)}
+            error={errors.dueDate}
+          />
+        </div>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
+
+          <Button type="submit" loading={isSubmitting} disabled={isSubmitting}>
+            <Pencil size={16} />
+            Save changes
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function ProjectsPage() {
   const navigate = useNavigate();
 
@@ -401,6 +656,8 @@ function ProjectsPage() {
   const [activeFilter, setActiveFilter] = useState("all");
   const [refreshKey, setRefreshKey] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedProject, setSelectedProject] = useState(null);
 
   useEffect(() => {
     if (!hasLoaded && !isLoadingWorkspaces) {
@@ -500,6 +757,21 @@ function ProjectsPage() {
 
     setSearchQuery("");
     setActiveFilter("all");
+  };
+
+  const handleProjectUpdated = (updatedProject) => {
+    if (!updatedProject?._id) {
+      handleRefresh();
+      return;
+    }
+
+    setProjects((current) =>
+      current.map((project) =>
+        project._id === updatedProject._id
+          ? { ...project, ...updatedProject }
+          : project,
+      ),
+    );
   };
 
   if (!hasLoaded && isLoadingWorkspaces) {
@@ -699,6 +971,10 @@ function ProjectsPage() {
                 key={project._id}
                 project={project}
                 onOpen={() => navigate(`/projects/${project._id}`)}
+                onEdit={() => {
+                  setSelectedProject(project);
+                  setIsEditModalOpen(true);
+                }}
               />
             ))}
           </div>
@@ -741,6 +1017,17 @@ function ProjectsPage() {
         onClose={() => setIsCreateModalOpen(false)}
         workspaceId={activeWorkspace._id}
         onCreated={handleProjectCreated}
+      />
+
+      <EditProjectModal
+        isOpen={isEditModalOpen}
+        onClose={() => {
+          setIsEditModalOpen(false);
+          setSelectedProject(null);
+        }}
+        workspaceId={activeWorkspace._id}
+        project={selectedProject}
+        onUpdated={handleProjectUpdated}
       />
     </div>
   );
