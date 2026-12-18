@@ -101,7 +101,7 @@ function getStatusIcon(status) {
   }
 }
 
-function ProjectCard({ project, onOpen, onEdit }) {
+function ProjectCard({ project, onOpen, onEdit, canEdit }) {
   const StatusIcon = getStatusIcon(project.status);
   const dueDate = formatDate(project.dueDate);
 
@@ -178,10 +178,12 @@ function ProjectCard({ project, onOpen, onEdit }) {
           View project details
         </Button>
 
-        <Button type="button" size="sm" variant="outline" onClick={onEdit}>
-          <Pencil size={14} />
-          Edit
-        </Button>
+        {canEdit && (
+          <Button type="button" size="sm" variant="outline" onClick={onEdit}>
+            <Pencil size={14} />
+            Edit
+          </Button>
+        )}
       </div>
     </article>
   );
@@ -983,6 +985,10 @@ function ProjectsPage() {
                   setSelectedProject(project);
                   setIsEditModalOpen(true);
                 }}
+                canEdit={
+                  ["owner", "admin"].includes(activeWorkspace.membershipRole) ||
+                  project.currentUserProjectRole !== "viewer"
+                }
               />
             ))}
           </div>

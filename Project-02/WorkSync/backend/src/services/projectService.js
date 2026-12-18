@@ -188,6 +188,8 @@ const createProject = async (workspaceId, userId, projectData) => {
 };
 
 // Get projects accessible to the current user in a workspace.
+
+// Get projects accessible to the current user in a workspace.
 const getWorkspaceProjects = async (workspaceId, userId) => {
   const { membership: workspaceMembership } = await getWorkspaceMembership(
     workspaceId,
@@ -202,20 +204,35 @@ const getWorkspaceProjects = async (workspaceId, userId) => {
     workspace: workspaceId,
   };
 
+  let memberships = [];
+
   if (!isWorkspaceAdmin) {
-    const memberships = await ProjectMember.find({
+    memberships = await ProjectMember.find({
       user: userId,
       status: "active",
-    }).select("project");
+    }).select("project role");
 
     const projectIds = memberships.map((membership) => membership.project);
 
     filter.$or = [{ visibility: "workspace" }, { _id: { $in: projectIds } }];
   }
 
-  return Project.find(filter)
+  const projects = await Project.find(filter)
     .populate("manager", "name email avatar")
     .sort({ createdAt: -1 });
+
+  const membershipByProjectId = new Map(
+    memberships.map((membership) => [
+      membership.project.toString(),
+      membership.role,
+    ]),
+  );
+
+  return projects.map((project) => ({
+    ...project.toObject(),
+    currentUserProjectRole:
+      membershipByProjectId.get(project._id.toString()) || null,
+  }));
 };
 
 // Get a single project.
