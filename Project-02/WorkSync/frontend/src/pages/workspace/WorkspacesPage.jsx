@@ -17,6 +17,7 @@ import Input from "../../components/common/Input";
 import Loader from "../../components/common/Loader";
 import Modal from "../../components/common/Modal";
 import Textarea from "../../components/common/Textarea";
+import workspaceService from "../../services/workspaceService";
 import useWorkspaceStore from "../../stores/workspaceStore";
 
 function WorkspacesPage() {
@@ -39,12 +40,37 @@ function WorkspacesPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState("");
+  const [uniqueMemberCount, setUniqueMemberCount] = useState(null);
 
   useEffect(() => {
     if (!hasLoaded && !isLoading) {
       fetchWorkspaces().catch(() => {});
     }
   }, [hasLoaded, isLoading, fetchWorkspaces]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchUniqueMemberCount = async () => {
+      try {
+        const summary = await workspaceService.getUniqueWorkspaceMemberCount();
+
+        if (isMounted) {
+          setUniqueMemberCount(summary.uniqueMemberCount);
+        }
+      } catch {
+        if (isMounted) {
+          setUniqueMemberCount(null);
+        }
+      }
+    };
+
+    fetchUniqueMemberCount();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [workspaces]);
 
   const openCreateModal = () => {
     clearError();
@@ -103,11 +129,6 @@ function WorkspacesPage() {
     clearError();
     fetchWorkspaces({ force: true }).catch(() => {});
   };
-
-  const totalMembers = workspaces.reduce(
-    (total, workspace) => total + (workspace.memberCount || 0),
-    0,
-  );
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 sm:space-y-8">
@@ -181,10 +202,13 @@ function WorkspacesPage() {
 
           <div className="min-w-0">
             <p className="text-2xl font-bold text-foreground tabular-nums">
-              {totalMembers}
+              {uniqueMemberCount ?? "—"}
             </p>
             <p className="text-sm text-muted-foreground">
-              Members across workspaces
+              Unique workspace members
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Unique owners and accepted members
             </p>
           </div>
         </Card>

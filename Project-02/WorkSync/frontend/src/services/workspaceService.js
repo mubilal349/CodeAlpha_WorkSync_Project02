@@ -6,6 +6,11 @@ const workspaceService = {
     return response.data.data;
   },
 
+  async getUniqueWorkspaceMemberCount() {
+    const response = await api.get("/workspaces/members/summary");
+    return response.data.data;
+  },
+
   async getWorkspaceById(workspaceId) {
     const response = await api.get(`/workspaces/${workspaceId}`);
     return response.data.data;
