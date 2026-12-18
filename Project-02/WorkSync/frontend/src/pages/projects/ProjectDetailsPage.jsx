@@ -13,6 +13,7 @@ import {
   Activity,
   UserRound,
   AlertCircle,
+  AlertTriangle,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -23,6 +24,7 @@ import activityService from "../../services/activityService";
 import Button from "../../components/common/Button";
 import Card from "../../components/common/Card";
 import Loader from "../../components/common/Loader";
+import Modal from "../../components/common/Modal";
 
 function formatDate(date) {
   if (!date) return "Not set";
@@ -68,7 +70,7 @@ function getErrorMessage(error) {
   return (
     error?.response?.data?.message ||
     error?.message ||
-    "Unable to load project details."
+    "Unable to complete the requested operation."
   );
 }
 
@@ -135,6 +137,10 @@ function ProjectDetailsPage() {
   const [activityError, setActivityError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
+
   useEffect(() => {
     if (!hasLoaded && !isLoadingWorkspaces) {
       fetchWorkspaces().catch(() => {});
@@ -190,6 +196,31 @@ function ProjectDetailsPage() {
     loadProject();
     loadActivity();
   }, [hasLoaded, activeWorkspace?._id, loadProject, loadActivity, refreshKey]);
+
+  const handleArchiveProject = async () => {
+    if (!activeWorkspace?._id || !projectId || isArchiving) return;
+
+    setIsArchiving(true);
+    setArchiveError("");
+
+    try {
+      await projectService.archiveProject(activeWorkspace._id, projectId);
+
+      setIsArchiveModalOpen(false);
+      navigate("/projects", { replace: true });
+    } catch (requestError) {
+      setArchiveError(getErrorMessage(requestError));
+    } finally {
+      setIsArchiving(false);
+    }
+  };
+
+  const handleCloseArchiveModal = () => {
+    if (isArchiving) return;
+
+    setIsArchiveModalOpen(false);
+    setArchiveError("");
+  };
 
   if (!hasLoaded || isLoadingWorkspaces || isLoading) {
     return <Loader label="Loading project details..." />;
@@ -292,6 +323,20 @@ function ProjectDetailsPage() {
               <RefreshCw size={15} />
               Refresh
             </Button>
+
+            {project.status !== "archived" && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setArchiveError("");
+                  setIsArchiveModalOpen(true);
+                }}
+              >
+                <Archive size={15} />
+                Archive project
+              </Button>
+            )}
           </div>
         </div>
 
@@ -432,6 +477,59 @@ function ProjectDetailsPage() {
           </Card>
         </div>
       </section>
+
+      <Modal
+        isOpen={isArchiveModalOpen}
+        onClose={handleCloseArchiveModal}
+        title="Archive project"
+        description="Confirm that you want to archive this project."
+        size="sm"
+        closeOnOverlay={!isArchiving}
+        showCloseButton={!isArchiving}
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl border border-warning/20 bg-warning/5 p-4">
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-warning" />
+
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Archive {project.name}?
+              </p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                This project will be marked as archived. You can still find it
+                through the Archived projects filter.
+              </p>
+            </div>
+          </div>
+
+          {archiveError && (
+            <p className="text-sm text-danger" role="alert">
+              {archiveError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleCloseArchiveModal}
+              disabled={isArchiving}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              type="button"
+              variant="danger"
+              onClick={handleArchiveProject}
+              disabled={isArchiving}
+            >
+              <Archive size={15} />
+              {isArchiving ? "Archiving..." : "Confirm archive"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
