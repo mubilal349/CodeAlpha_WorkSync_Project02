@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 
 const {
   workspaceFindOneMock,
+  workspaceExistsMock,
   workspaceMemberFindOneMock,
   workspaceMemberFindMock,
   workspaceMemberDistinctMock,
@@ -11,6 +12,7 @@ const {
   createActivityLogMock,
 } = vi.hoisted(() => ({
   workspaceFindOneMock: vi.fn(),
+  workspaceExistsMock: vi.fn(),
   workspaceMemberFindOneMock: vi.fn(),
   workspaceMemberFindMock: vi.fn(),
   workspaceMemberDistinctMock: vi.fn(),
@@ -22,6 +24,7 @@ const {
 vi.mock("../src/models/Workspace.js", () => ({
   default: {
     findOne: workspaceFindOneMock,
+    exists: workspaceExistsMock,
   },
 }));
 
@@ -49,6 +52,186 @@ vi.mock("../src/services/notificationService.js", () => ({
 }));
 
 import workspaceService from "../src/services/workspaceService.js";
+
+describe("Workspace settings", () => {
+  const workspaceId = new mongoose.Types.ObjectId();
+  const userId = new mongoose.Types.ObjectId();
+
+  let workspace;
+  let membership;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    workspace = {
+      _id: workspaceId,
+      name: "Original Workspace",
+      slug: "original-workspace",
+      description: "Original description",
+      owner: userId,
+      settings: {
+        visibility: "private",
+      },
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+
+    membership = {
+      workspace: workspaceId,
+      user: userId,
+      role: "owner",
+      status: "active",
+    };
+
+    workspaceFindOneMock.mockResolvedValue(workspace);
+    workspaceMemberFindOneMock.mockResolvedValue(membership);
+    workspaceExistsMock.mockResolvedValue(false);
+    createActivityLogMock.mockResolvedValue(undefined);
+  });
+
+  it("allows the owner to update workspace details and visibility", async () => {
+    const result = await workspaceService.updateWorkspace(workspaceId, userId, {
+      name: "Updated Workspace",
+      description: "Updated description",
+      settings: {
+        visibility: "public",
+      },
+    });
+
+    expect(result).toBe(workspace);
+    expect(workspace.name).toBe("Updated Workspace");
+    expect(workspace.slug).toBe("updated-workspace");
+    expect(workspace.description).toBe("Updated description");
+    expect(workspace.settings.visibility).toBe("public");
+
+    expect(workspace.save).toHaveBeenCalledOnce();
+
+    expect(workspaceExistsMock).toHaveBeenCalledWith({
+      slug: "updated-workspace",
+      _id: { $ne: workspaceId },
+    });
+
+    expect(createActivityLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId,
+        actorId: userId,
+        action: "workspace.updated",
+        entityType: "workspace",
+        metadata: {
+          changedFields: ["name", "description", "settings.visibility"],
+        },
+      }),
+    );
+  });
+
+  it("allows an admin to update workspace settings", async () => {
+    membership.role = "admin";
+
+    const result = await workspaceService.updateWorkspace(workspaceId, userId, {
+      description: "Admin updated description",
+    });
+
+    expect(result).toBe(workspace);
+    expect(workspace.description).toBe("Admin updated description");
+    expect(workspace.save).toHaveBeenCalledOnce();
+
+    expect(createActivityLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "workspace.updated",
+        metadata: {
+          changedFields: ["description"],
+        },
+      }),
+    );
+  });
+
+  it("rejects workspace updates by regular members", async () => {
+    membership.role = "member";
+
+    await expect(
+      workspaceService.updateWorkspace(workspaceId, userId, {
+        name: "Unauthorized Update",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message:
+        "Only workspace owners and admins can update workspace settings.",
+    });
+
+    expect(workspace.save).not.toHaveBeenCalled();
+    expect(workspaceExistsMock).not.toHaveBeenCalled();
+    expect(createActivityLogMock).not.toHaveBeenCalled();
+  });
+
+  it("generates a unique slug when the requested slug already exists", async () => {
+    workspaceExistsMock
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+
+    await workspaceService.updateWorkspace(workspaceId, userId, {
+      name: "Updated Workspace",
+    });
+
+    expect(workspace.slug).toBe("updated-workspace-1");
+
+    expect(workspaceExistsMock).toHaveBeenNthCalledWith(1, {
+      slug: "updated-workspace",
+      _id: { $ne: workspaceId },
+    });
+
+    expect(workspaceExistsMock).toHaveBeenNthCalledWith(2, {
+      slug: "updated-workspace-1",
+      _id: { $ne: workspaceId },
+    });
+  });
+
+  it("does not record activity when workspace values are unchanged", async () => {
+    const result = await workspaceService.updateWorkspace(workspaceId, userId, {
+      name: "Original Workspace",
+      description: "Original description",
+      settings: {
+        visibility: "private",
+      },
+    });
+
+    expect(result).toBe(workspace);
+    expect(workspace.save).toHaveBeenCalledOnce();
+    expect(workspaceExistsMock).not.toHaveBeenCalled();
+    expect(createActivityLogMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the workspace does not exist", async () => {
+    workspaceFindOneMock.mockResolvedValue(null);
+
+    await expect(
+      workspaceService.updateWorkspace(workspaceId, userId, {
+        name: "Updated Workspace",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      message: "Workspace not found.",
+    });
+
+    expect(workspaceMemberFindOneMock).not.toHaveBeenCalled();
+    expect(workspace.save).not.toHaveBeenCalled();
+    expect(createActivityLogMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects updates when the user has no active workspace membership", async () => {
+    workspaceMemberFindOneMock.mockResolvedValue(null);
+
+    await expect(
+      workspaceService.updateWorkspace(workspaceId, userId, {
+        description: "Unauthorized description",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: "You do not have access to this workspace.",
+    });
+
+    expect(workspace.save).not.toHaveBeenCalled();
+    expect(createActivityLogMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("Workspace deletion", () => {
   const workspaceId = new mongoose.Types.ObjectId();
