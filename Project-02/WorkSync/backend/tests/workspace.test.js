@@ -4,12 +4,16 @@ import mongoose from "mongoose";
 const {
   workspaceFindOneMock,
   workspaceMemberFindOneMock,
+  workspaceMemberFindMock,
+  workspaceMemberDistinctMock,
   workspaceMemberUpdateManyMock,
   invitationUpdateManyMock,
   createActivityLogMock,
 } = vi.hoisted(() => ({
   workspaceFindOneMock: vi.fn(),
   workspaceMemberFindOneMock: vi.fn(),
+  workspaceMemberFindMock: vi.fn(),
+  workspaceMemberDistinctMock: vi.fn(),
   workspaceMemberUpdateManyMock: vi.fn(),
   invitationUpdateManyMock: vi.fn(),
   createActivityLogMock: vi.fn(),
@@ -23,7 +27,9 @@ vi.mock("../src/models/Workspace.js", () => ({
 
 vi.mock("../src/models/WorkspaceMember.js", () => ({
   default: {
+    find: workspaceMemberFindMock,
     findOne: workspaceMemberFindOneMock,
+    distinct: workspaceMemberDistinctMock,
     updateMany: workspaceMemberUpdateManyMock,
   },
 }));
@@ -197,5 +203,120 @@ describe("Workspace deletion", () => {
     expect(session.withTransaction).toHaveBeenCalledOnce();
     expect(createActivityLogMock).not.toHaveBeenCalled();
     expect(session.endSession).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Unique workspace member count", () => {
+  const userId = new mongoose.Types.ObjectId();
+  const workspaceOneId = new mongoose.Types.ObjectId();
+  const workspaceTwoId = new mongoose.Types.ObjectId();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("counts each active user only once across multiple active workspaces", async () => {
+    const memberships = [
+      { workspace: { _id: workspaceOneId } },
+      { workspace: { _id: workspaceTwoId } },
+    ];
+
+    const populateMock = vi.fn().mockResolvedValue(memberships);
+
+    workspaceMemberFindMock.mockReturnValue({
+      populate: populateMock,
+    });
+
+    // Owner and accepted members, with one member appearing in both workspaces.
+    const uniqueUsers = [
+      new mongoose.Types.ObjectId(),
+      new mongoose.Types.ObjectId(),
+    ];
+
+    workspaceMemberDistinctMock.mockResolvedValue(uniqueUsers);
+
+    const result = await workspaceService.getUniqueWorkspaceMemberCount(userId);
+
+    expect(result).toEqual({
+      uniqueMemberCount: 2,
+    });
+
+    expect(workspaceMemberFindMock).toHaveBeenCalledWith({
+      user: userId,
+      status: "active",
+    });
+
+    expect(populateMock).toHaveBeenCalledWith({
+      path: "workspace",
+      match: { status: "active" },
+      select: "_id",
+    });
+
+    expect(workspaceMemberDistinctMock).toHaveBeenCalledWith("user", {
+      workspace: {
+        $in: [workspaceOneId, workspaceTwoId],
+      },
+      status: "active",
+    });
+  });
+
+  it("returns zero when the user has no active workspaces", async () => {
+    const populateMock = vi.fn().mockResolvedValue([]);
+
+    workspaceMemberFindMock.mockReturnValue({
+      populate: populateMock,
+    });
+
+    const result = await workspaceService.getUniqueWorkspaceMemberCount(userId);
+
+    expect(result).toEqual({
+      uniqueMemberCount: 0,
+    });
+
+    expect(workspaceMemberFindMock).toHaveBeenCalledWith({
+      user: userId,
+      status: "active",
+    });
+
+    expect(workspaceMemberDistinctMock).not.toHaveBeenCalled();
+  });
+
+  it("excludes inactive workspaces and inactive memberships from the count query", async () => {
+    const populateMock = vi
+      .fn()
+      .mockResolvedValue([{ workspace: { _id: workspaceOneId } }]);
+
+    workspaceMemberFindMock.mockReturnValue({
+      populate: populateMock,
+    });
+
+    workspaceMemberDistinctMock.mockResolvedValue([
+      new mongoose.Types.ObjectId(),
+    ]);
+
+    const result = await workspaceService.getUniqueWorkspaceMemberCount(userId);
+
+    expect(result).toEqual({
+      uniqueMemberCount: 1,
+    });
+
+    expect(workspaceMemberFindMock).toHaveBeenCalledWith({
+      user: userId,
+      status: "active",
+    });
+
+    expect(populateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match: { status: "active" },
+      }),
+    );
+
+    expect(workspaceMemberDistinctMock).toHaveBeenCalledWith(
+      "user",
+      expect.objectContaining({
+        workspace: { $in: [workspaceOneId] },
+        status: "active",
+      }),
+    );
   });
 });

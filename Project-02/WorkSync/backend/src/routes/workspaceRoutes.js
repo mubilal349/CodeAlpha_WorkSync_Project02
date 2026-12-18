@@ -28,6 +28,11 @@ router.post(
 // Get all workspaces belonging to the logged-in user.
 router.get("/", workspaceController.getUserWorkspaces);
 
+router.get(
+  "/members/summary",
+  workspaceController.getUniqueWorkspaceMemberCount,
+);
+
 // Get a specific workspace.
 router.get(
   "/:workspaceId",

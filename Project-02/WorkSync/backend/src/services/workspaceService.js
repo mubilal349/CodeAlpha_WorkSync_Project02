@@ -148,6 +148,34 @@ const getUserWorkspaces = async (userId) => {
   }));
 };
 
+const getUniqueWorkspaceMemberCount = async (userId) => {
+  const memberships = await WorkspaceMember.find({
+    user: userId,
+    status: "active",
+  }).populate({
+    path: "workspace",
+    match: { status: "active" },
+    select: "_id",
+  });
+
+  const workspaceIds = memberships
+    .filter((membership) => membership.workspace)
+    .map((membership) => membership.workspace._id);
+
+  if (workspaceIds.length === 0) {
+    return { uniqueMemberCount: 0 };
+  }
+
+  const uniqueUsers = await WorkspaceMember.distinct("user", {
+    workspace: { $in: workspaceIds },
+    status: "active",
+  });
+
+  return {
+    uniqueMemberCount: uniqueUsers.length,
+  };
+};
+
 const getWorkspaceById = async (workspaceId, userId) => {
   const { workspace, membership } = await getActiveWorkspaceMembership(
     workspaceId,
@@ -482,6 +510,7 @@ const removeWorkspaceMember = async (workspaceId, memberId, userId) => {
 const workspaceService = {
   createWorkspace,
   getUserWorkspaces,
+  getUniqueWorkspaceMemberCount,
   getWorkspaceById,
   updateWorkspace,
   deleteWorkspace,

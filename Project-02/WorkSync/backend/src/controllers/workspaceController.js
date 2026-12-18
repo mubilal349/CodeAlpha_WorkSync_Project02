@@ -26,6 +26,22 @@ const getUserWorkspaces = asyncHandler(async (req, res) => {
     );
 });
 
+const getUniqueWorkspaceMemberCount = asyncHandler(async (req, res) => {
+  const summary = await workspaceService.getUniqueWorkspaceMemberCount(
+    req.user.id,
+  );
+
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        summary,
+        "Workspace member summary retrieved successfully.",
+      ),
+    );
+});
+
 const getWorkspaceById = asyncHandler(async (req, res) => {
   const workspace = await workspaceService.getWorkspaceById(
     req.validated.params.workspaceId,
@@ -119,6 +135,7 @@ const removeWorkspaceMember = asyncHandler(async (req, res) => {
 const workspaceController = {
   createWorkspace,
   getUserWorkspaces,
+  getUniqueWorkspaceMemberCount,
   getWorkspaceById,
   updateWorkspace,
   deleteWorkspace,
