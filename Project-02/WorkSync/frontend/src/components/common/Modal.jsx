@@ -16,15 +16,19 @@ function Modal({
     if (!isOpen) return;
 
     const handleKeyDown = (event) => {
-      if (event.key === "Escape") onClose?.();
+      if (event.key === "Escape") {
+        onClose?.();
+      }
     };
+
+    const previousOverflow = document.body.style.overflow;
 
     document.addEventListener("keydown", handleKeyDown);
     document.body.style.overflow = "hidden";
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
+      document.body.style.overflow = previousOverflow;
     };
   }, [isOpen, onClose]);
 
@@ -39,7 +43,7 @@ function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (closeOnOverlay && event.target === event.currentTarget) {
           onClose?.();
@@ -50,11 +54,13 @@ function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? "modal-title" : undefined}
-        className={`w-full ${sizes[size] || sizes.md} overflow-hidden rounded-2xl border border-border bg-card shadow-2xl`}
+        className={`my-auto flex max-h-[calc(100dvh-1.5rem)] w-full ${
+          sizes[size] || sizes.md
+        } flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl sm:max-h-[calc(100dvh-2rem)]`}
       >
         {(title || description || showCloseButton) && (
-          <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-            <div>
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border bg-card px-5 py-4">
+            <div className="min-w-0">
               {title && (
                 <h2
                   id="modal-title"
@@ -63,6 +69,7 @@ function Modal({
                   {title}
                 </h2>
               )}
+
               {description && (
                 <p className="mt-1 text-sm text-muted-foreground">
                   {description}
@@ -75,7 +82,7 @@ function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X size={18} />
               </button>
@@ -83,7 +90,9 @@ function Modal({
           </header>
         )}
 
-        <div className="p-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+          {children}
+        </div>
       </section>
     </div>,
     document.body,

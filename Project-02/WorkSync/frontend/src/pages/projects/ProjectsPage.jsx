@@ -484,10 +484,18 @@ function EditProjectModal({
       onUpdated(result?.project || result);
       onClose();
     } catch (error) {
-      setSubmitError(
-        error?.response?.data?.message ||
-          "Unable to update project. Please try again.",
-      );
+      const statusCode = error?.response?.status;
+
+      if (statusCode === 403) {
+        setSubmitError(
+          "You don't have permission to edit this project. Contact your workspace owner or project manager.",
+        );
+      } else {
+        setSubmitError(
+          error?.response?.data?.message ||
+            "Unable to update project. Please try again.",
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
