@@ -9,6 +9,7 @@ import LoginPage from "../pages/auth/LoginPage";
 import RegisterPage from "../pages/auth/RegisterPage";
 import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
+import DashboardPage from "../pages/dashboard/DashboardPage";
 
 import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
@@ -59,15 +60,7 @@ function AppRoutes() {
         />
 
         <Route element={<AppLayout />}>
-          <Route
-            path={ROUTES.DASHBOARD}
-            element={
-              <PlaceholderPage
-                title="Dashboard"
-                description="Your projects and team activity will appear here."
-              />
-            }
-          />
+          <Route path={ROUTES.DASHBOARD} element={<DashboardPage />} />
 
           <Route path={ROUTES.WORKSPACES} element={<WorkspacesPage />} />
 
