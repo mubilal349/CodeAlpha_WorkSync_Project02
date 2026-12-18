@@ -21,9 +21,27 @@ const workspaceService = {
     return response.data.data;
   },
 
+  async updateWorkspace(workspaceId, updateData) {
+    if (!workspaceId) {
+      throw new Error("A workspace ID is required.");
+    }
+
+    const response = await api.patch(`/workspaces/${workspaceId}`, updateData);
+
+    return response.data.data;
+  },
+
+  async deleteWorkspace(workspaceId) {
+    if (!workspaceId) {
+      throw new Error("A workspace ID is required.");
+    }
+
+    const response = await api.delete(`/workspaces/${workspaceId}`);
+    return response.data.data;
+  },
+
   async getWorkspaceMembers(workspaceId) {
     const response = await api.get(`/workspaces/${workspaceId}/members`);
-
     return response.data.data;
   },
 

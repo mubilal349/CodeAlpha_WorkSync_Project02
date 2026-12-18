@@ -9,9 +9,11 @@ import LoginPage from "../pages/auth/LoginPage";
 import RegisterPage from "../pages/auth/RegisterPage";
 import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
+
 import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
 import WorkspaceDetailsPage from "../pages/workspace/WorkspaceDetailsPage";
+import WorkspaceSettingsPage from "../pages/workspace/WorkspaceSettingsPage";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -72,6 +74,11 @@ function AppRoutes() {
           <Route
             path={ROUTES.WORKSPACE_DETAILS}
             element={<WorkspaceDetailsPage />}
+          />
+
+          <Route
+            path={ROUTES.WORKSPACE_SETTINGS}
+            element={<WorkspaceSettingsPage />}
           />
 
           <Route

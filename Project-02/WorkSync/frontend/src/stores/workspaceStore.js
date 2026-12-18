@@ -97,7 +97,8 @@ const useWorkspaceStore = create((set, get) => ({
     set({ isLoading: true, error: null });
 
     try {
-      const workspace = await workspaceService.getWorkspaceById(workspaceId);
+      const result = await workspaceService.getWorkspaceById(workspaceId);
+      const workspace = result?.workspace || result;
 
       saveActiveWorkspaceId(workspace._id);
 
@@ -133,7 +134,8 @@ const useWorkspaceStore = create((set, get) => ({
     set({ isCreating: true, error: null });
 
     try {
-      const workspace = await workspaceService.createWorkspace(workspaceData);
+      const result = await workspaceService.createWorkspace(workspaceData);
+      const workspace = result?.workspace || result;
 
       saveActiveWorkspaceId(workspace._id);
 
@@ -154,6 +156,32 @@ const useWorkspaceStore = create((set, get) => ({
 
       throw error;
     }
+  },
+
+  removeWorkspaceFromState: (workspaceId) => {
+    const remainingWorkspaces = get().workspaces.filter(
+      (workspace) => workspace._id !== workspaceId,
+    );
+
+    const currentActiveWorkspace = get().activeWorkspace;
+
+    const activeWorkspace =
+      currentActiveWorkspace?._id === workspaceId
+        ? remainingWorkspaces[0] || null
+        : remainingWorkspaces.find(
+            (workspace) => workspace._id === currentActiveWorkspace?._id,
+          ) ||
+          remainingWorkspaces[0] ||
+          null;
+
+    saveActiveWorkspaceId(activeWorkspace?._id);
+
+    set({
+      workspaces: remainingWorkspaces,
+      activeWorkspace,
+      error: null,
+      hasLoaded: true,
+    });
   },
 
   clearWorkspaces: () => {

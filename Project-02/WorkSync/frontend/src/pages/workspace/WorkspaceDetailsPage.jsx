@@ -14,6 +14,7 @@ import {
   Check,
   Send,
   UserRound,
+  Settings,
 } from "lucide-react";
 
 import workspaceService from "../../services/workspaceService";
@@ -390,12 +391,22 @@ function WorkspaceDetailsPage() {
             </p>
           </div>
 
-          {canManageWorkspace && (
-            <Button onClick={() => setIsInviteModalOpen(true)}>
-              <UserPlus size={17} />
-              Invite member
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => navigate(`/workspaces/${workspaceId}/settings`)}
+            >
+              <Settings size={17} />
+              Settings
             </Button>
-          )}
+
+            {canManageWorkspace && (
+              <Button onClick={() => setIsInviteModalOpen(true)}>
+                <UserPlus size={17} />
+                Invite member
+              </Button>
+            )}
+          </div>
         </div>
       </section>
 
