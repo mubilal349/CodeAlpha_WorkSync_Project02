@@ -40,7 +40,8 @@ function AppLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="h-dvh overflow-hidden bg-background text-foreground">
+      {/* Fixed sidebar */}
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -48,10 +49,15 @@ function AppLayout() {
         activeWorkspace={activeWorkspace}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Navbar onMenuClick={() => setIsSidebarOpen(true)} />
+      {/* Main application area */}
+      <div className="flex h-full min-w-0 flex-col lg:pl-64">
+        {/* Fixed navbar */}
+        <div className="z-30 shrink-0 border-b border-border bg-background">
+          <Navbar onMenuClick={() => setIsSidebarOpen(true)} />
+        </div>
 
-        <div className="border-b border-border bg-background px-4 py-3 sm:px-6 lg:hidden">
+        {/* Mobile workspace switcher */}
+        <div className="shrink-0 border-b border-border bg-background px-4 py-3 sm:px-6 lg:hidden">
           <WorkspaceSwitcher
             workspaces={workspaces}
             activeWorkspace={activeWorkspace}
@@ -66,7 +72,8 @@ function AppLayout() {
           />
         </div>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        {/* Independently scrollable page content */}
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
           <div className="mx-auto w-full max-w-7xl">
             <Outlet />
           </div>
