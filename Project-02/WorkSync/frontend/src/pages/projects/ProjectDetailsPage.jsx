@@ -25,6 +25,7 @@ import Button from "../../components/common/Button";
 import Card from "../../components/common/Card";
 import Loader from "../../components/common/Loader";
 import Modal from "../../components/common/Modal";
+import ProjectMembers from "../../components/project/ProjectMembers";
 
 function formatDate(date) {
   if (!date) return "Not set";
@@ -385,6 +386,13 @@ function ProjectDetailsPage() {
 
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
+          <ProjectMembers
+            workspaceId={activeWorkspace._id}
+            projectId={projectId}
+            project={project}
+            workspaceRole={activeWorkspace.membershipRole}
+          />
+
           <Card padding="lg">
             <div className="flex items-center justify-between gap-3">
               <div>
