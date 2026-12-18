@@ -162,15 +162,10 @@ function ProjectCard({ project, onOpen }) {
         </p>
       </div>
 
-      <div className="mt-4 border-t border-border pt-3">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5"
-        >
+      <div className="mt-4 border-t flex  justify-center border-border pt-3">
+        <Button type="button" size="sm" onClick={onOpen}>
           View project details
-          <ArrowRight size={16} />
-        </button>
+        </Button>
       </div>
     </article>
   );
