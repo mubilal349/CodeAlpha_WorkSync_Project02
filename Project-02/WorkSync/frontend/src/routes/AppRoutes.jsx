@@ -11,6 +11,7 @@ import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
 import DashboardPage from "../pages/dashboard/DashboardPage";
 import ProjectsPage from "../pages/projects/ProjectsPage";
+import ProjectDetailsPage from "../pages/projects/ProjectDetailsPage";
 
 import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
@@ -76,6 +77,10 @@ function AppRoutes() {
           />
 
           <Route path={ROUTES.PROJECTS} element={<ProjectsPage />} />
+          <Route
+            path={ROUTES.PROJECT_DETAILS}
+            element={<ProjectDetailsPage />}
+          />
 
           <Route
             path={ROUTES.PROFILE_SETTINGS}

@@ -90,7 +90,7 @@ function getStatusIcon(status) {
   }
 }
 
-function ProjectCard({ project }) {
+function ProjectCard({ project, onOpen }) {
   const StatusIcon = getStatusIcon(project.status);
   const dueDate = formatDate(project.dueDate);
 
@@ -160,6 +160,17 @@ function ProjectCard({ project }) {
         <p className="text-xs text-muted-foreground">
           Created {formatDate(project.createdAt) || "Date unavailable"}
         </p>
+      </div>
+
+      <div className="mt-4 border-t border-border pt-3">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5"
+        >
+          View project details
+          <ArrowRight size={16} />
+        </button>
       </div>
     </article>
   );
@@ -689,7 +700,11 @@ function ProjectsPage() {
         ) : (
           <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filteredProjects.map((project) => (
-              <ProjectCard key={project._id} project={project} />
+              <ProjectCard
+                key={project._id}
+                project={project}
+                onOpen={() => navigate(`/projects/${project._id}`)}
+              />
             ))}
           </div>
         )}
