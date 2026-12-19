@@ -258,6 +258,57 @@ function BoardPage() {
     }
   };
 
+  // Refresh the board and selected task after editing or moving a task.
+  const handleTaskUpdated = useCallback(
+    async (updatedTask) => {
+      const taskData = updatedTask?.task || updatedTask;
+
+      if (!taskData?._id || !activeWorkspace?._id || !projectId) {
+        return;
+      }
+
+      // Update the selected task immediately so the details stay open.
+      setSelectedTask(taskData);
+
+      // Update the current board task while fresh data is retrieved.
+      setTasks((currentTasks) =>
+        currentTasks.map((item) =>
+          String(item._id) === String(taskData._id)
+            ? { ...item, ...taskData }
+            : item,
+        ),
+      );
+
+      try {
+        const taskResult = await taskService.getProjectTasks(
+          activeWorkspace._id,
+          projectId,
+          {
+            page: 1,
+            limit: 100,
+          },
+        );
+
+        setTasks(
+          Array.isArray(taskResult) ? taskResult : taskResult?.tasks || [],
+        );
+
+        const detailResult = await taskService.getTaskById(
+          activeWorkspace._id,
+          projectId,
+          taskData._id,
+        );
+
+        setSelectedTask(detailResult?.task || detailResult);
+      } catch (requestError) {
+        // Keep the successfully updated task visible if refreshing fails.
+        setSelectedTask(taskData);
+        console.error("Unable to refresh updated task:", requestError);
+      }
+    },
+    [activeWorkspace?._id, projectId],
+  );
+
   const handleCloseTaskDetails = () => {
     if (isLoadingTaskDetails) return;
 
@@ -480,6 +531,9 @@ function BoardPage() {
             task={selectedTask}
             workspaceId={activeWorkspace._id}
             projectId={projectId}
+            columns={board?.columns || []}
+            canEditTask={canCreateTask}
+            onTaskUpdated={handleTaskUpdated}
           />
         ) : null}
       </Modal>

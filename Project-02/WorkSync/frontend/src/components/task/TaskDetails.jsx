@@ -10,10 +10,13 @@ import {
   Activity,
   MessageCircle,
   AlertCircle,
+  Pencil,
 } from "lucide-react";
 
 import TaskActivity from "./TaskActivity";
 import TaskComments from "./TaskComments";
+import TaskEditForm from "./TaskEditForm";
+import taskService from "../../services/taskService";
 
 const priorityStyles = {
   low: "bg-muted text-muted-foreground",
@@ -59,6 +62,11 @@ const getInitials = (name = "") =>
     .join("")
     .toUpperCase() || "U";
 
+const getId = (value) => {
+  if (!value) return "";
+  return String(value._id || value);
+};
+
 function DetailItem({ icon: Icon, label, children }) {
   return (
     <div className="flex items-start gap-3">
@@ -95,8 +103,18 @@ function UserAvatar({ user, size = "md" }) {
   );
 }
 
-function TaskDetails({ task, workspaceId, projectId, onTaskUpdated }) {
+function TaskDetails({
+  task,
+  workspaceId,
+  projectId,
+  columns = [],
+  canEditTask = false,
+  onTaskUpdated,
+}) {
   const [activeTab, setActiveTab] = useState("comments");
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editError, setEditError] = useState("");
 
   if (!task) {
     return (
@@ -113,8 +131,97 @@ function TaskDetails({ task, workspaceId, projectId, onTaskUpdated }) {
   const status = task.status || "todo";
   const assignees = Array.isArray(task.assignees) ? task.assignees : [];
 
+  const handleEditSubmit = async (values) => {
+    setIsSaving(true);
+    setEditError("");
+
+    try {
+      const { columnId, ...taskData } = values;
+
+      // Update the task's editable fields first.
+      let updatedTask = await taskService.updateTask(
+        workspaceId,
+        projectId,
+        task._id,
+        taskData,
+      );
+
+      updatedTask = updatedTask?.task || updatedTask;
+
+      // Move the task only when its selected column has changed.
+      const currentColumnId = getId(task.column);
+
+      if (columnId !== currentColumnId) {
+        const movedTask = await taskService.moveTask(
+          workspaceId,
+          projectId,
+          task._id,
+          columnId,
+        );
+
+        updatedTask = movedTask?.task || movedTask;
+      }
+
+      await onTaskUpdated?.(updatedTask);
+
+      setIsEditing(false);
+      setEditError("");
+    } catch (error) {
+      setEditError(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to update this task. Please try again.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {canEditTask && (
+        <div className="flex justify-end">
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditError("");
+                setIsEditing(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted"
+            >
+              <Pencil size={15} />
+              Edit task
+            </button>
+          )}
+        </div>
+      )}
+
+      {isEditing && (
+        <section className="space-y-4 rounded-xl border border-border bg-background p-4">
+          <div>
+            <h3 className="font-semibold text-foreground">Edit task</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Update task information and its board column.
+            </p>
+          </div>
+
+          <TaskEditForm
+            task={task}
+            columns={columns}
+            isSubmitting={isSaving}
+            error={editError}
+            onSubmit={handleEditSubmit}
+            onCancel={() => {
+              if (!isSaving) {
+                setIsEditing(false);
+                setEditError("");
+              }
+            }}
+          />
+        </section>
+      )}
+
       {/* Task overview */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">

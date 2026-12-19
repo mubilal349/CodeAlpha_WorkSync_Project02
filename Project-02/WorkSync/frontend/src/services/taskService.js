@@ -1,19 +1,15 @@
 import api from "./api";
 
 const taskService = {
-  // Retrieve tasks belonging to a project's board.
   getProjectTasks: async (workspaceId, projectId, filters = {}) => {
     const response = await api.get(
       `/workspaces/${workspaceId}/projects/${projectId}/tasks`,
-      {
-        params: filters,
-      },
+      { params: filters },
     );
 
     return response.data.data;
   },
 
-  // Retrieve all tasks assigned to the authenticated user.
   getMyTasks: async (filters = {}) => {
     const response = await api.get("/tasks/my-tasks", {
       params: filters,
@@ -22,7 +18,6 @@ const taskService = {
     return response.data.data;
   },
 
-  // Create a task in a specific board column.
   createTask: async (workspaceId, projectId, taskData) => {
     const response = await api.post(
       `/workspaces/${workspaceId}/projects/${projectId}/tasks`,
@@ -32,10 +27,30 @@ const taskService = {
     return response.data.data;
   },
 
-  // Retrieve an individual task.
   getTaskById: async (workspaceId, projectId, taskId) => {
     const response = await api.get(
       `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}`,
+    );
+
+    return response.data.data;
+  },
+
+  updateTask: async (workspaceId, projectId, taskId, taskData) => {
+    const response = await api.patch(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}`,
+      taskData,
+    );
+
+    return response.data.data;
+  },
+
+  moveTask: async (workspaceId, projectId, taskId, columnId, order) => {
+    const response = await api.patch(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/move`,
+      {
+        columnId,
+        ...(order !== undefined ? { order } : {}),
+      },
     );
 
     return response.data.data;
