@@ -20,6 +20,7 @@ const recordCommentActivity = async (activityData) => {
 };
 
 // Verify workspace, project, and project membership.
+
 const getProjectAccess = async (workspaceId, projectId, userId) => {
   const workspace = await Workspace.findOne({
     _id: workspaceId,
@@ -49,15 +50,26 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     throw new ApiError(404, "Project not found.");
   }
 
-  const projectMembership = await ProjectMember.findOne({
+  const existingProjectMembership = await ProjectMember.findOne({
     project: projectId,
     user: userId,
-    status: "active",
   });
+
+  const projectMembership =
+    existingProjectMembership?.status === "active"
+      ? existingProjectMembership
+      : null;
 
   const hasWorkspaceAdminAccess = ["owner", "admin"].includes(
     workspaceMembership.role,
   );
+
+  if (
+    existingProjectMembership?.status === "removed" &&
+    !hasWorkspaceAdminAccess
+  ) {
+    throw new ApiError(403, "You no longer have access to this project.");
+  }
 
   const hasWorkspaceProjectAccess = project.visibility === "workspace";
 
