@@ -13,7 +13,7 @@ import DashboardPage from "../pages/dashboard/DashboardPage";
 import ProjectsPage from "../pages/projects/ProjectsPage";
 import ProjectDetailsPage from "../pages/projects/ProjectDetailsPage";
 import BoardPage from "../pages/board/BoardPage";
-import MyTasksPage from "../pages/task/MyTasksPage";
+import MyTasksPage from "../pages/tasks/MyTasksPage";
 
 import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
@@ -110,3 +110,4 @@ function AppRoutes() {
 }
 
 export default AppRoutes;
+
