@@ -13,6 +13,7 @@ const ROUTES = {
   WORKSPACE_SETTINGS: "/workspaces/:workspaceId/settings",
 
   PROJECTS: "/projects",
+  MY_TASKS: "/my-tasks",
   PROJECT_DETAILS: "/projects/:projectId",
   PROJECT_SETTINGS: "/projects/:projectId/settings",
   BOARD: "/projects/:projectId/board",

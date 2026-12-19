@@ -13,6 +13,7 @@ import DashboardPage from "../pages/dashboard/DashboardPage";
 import ProjectsPage from "../pages/projects/ProjectsPage";
 import ProjectDetailsPage from "../pages/projects/ProjectDetailsPage";
 import BoardPage from "../pages/board/BoardPage";
+import MyTasksPage from "../pages/task/MyTasksPage";
 
 import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
@@ -78,12 +79,15 @@ function AppRoutes() {
           />
 
           <Route path={ROUTES.PROJECTS} element={<ProjectsPage />} />
+
           <Route
             path={ROUTES.PROJECT_DETAILS}
             element={<ProjectDetailsPage />}
           />
 
           <Route path={ROUTES.BOARD} element={<BoardPage />} />
+
+          <Route path={ROUTES.MY_TASKS} element={<MyTasksPage />} />
 
           <Route
             path={ROUTES.ACCOUNT_SETTINGS}

@@ -5,6 +5,7 @@ import {
   Settings,
   Users,
   X,
+  ListTodo,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -12,6 +13,7 @@ const navigationItems = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { label: "Workspaces", path: "/workspaces", icon: Users },
   { label: "Projects", path: "/projects", icon: FolderKanban },
+  { label: "My Tasks", path: "/my-tasks", icon: ListTodo },
   { label: "Reports", path: "/reports", icon: BarChart3 },
   { label: "Settings", path: "/settings", icon: Settings },
 ];

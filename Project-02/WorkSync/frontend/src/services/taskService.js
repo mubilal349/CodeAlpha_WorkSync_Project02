@@ -13,6 +13,15 @@ const taskService = {
     return response.data.data;
   },
 
+  // Retrieve all tasks assigned to the authenticated user.
+  getMyTasks: async (filters = {}) => {
+    const response = await api.get("/tasks/my-tasks", {
+      params: filters,
+    });
+
+    return response.data.data;
+  },
+
   // Create a task in a specific board column.
   createTask: async (workspaceId, projectId, taskData) => {
     const response = await api.post(
