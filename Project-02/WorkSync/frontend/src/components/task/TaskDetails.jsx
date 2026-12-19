@@ -11,6 +11,9 @@ import {
   MessageCircle,
   AlertCircle,
   Pencil,
+  Trash2,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 
 import TaskActivity from "./TaskActivity";
@@ -110,11 +113,16 @@ function TaskDetails({
   columns = [],
   canEditTask = false,
   onTaskUpdated,
+  onTaskDeleted,
 }) {
   const [activeTab, setActiveTab] = useState("comments");
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
+
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   if (!task) {
     return (
@@ -138,7 +146,6 @@ function TaskDetails({
     try {
       const { columnId, ...taskData } = values;
 
-      // Update the task's editable fields first.
       let updatedTask = await taskService.updateTask(
         workspaceId,
         projectId,
@@ -148,7 +155,6 @@ function TaskDetails({
 
       updatedTask = updatedTask?.task || updatedTask;
 
-      // Move the task only when its selected column has changed.
       const currentColumnId = getId(task.column);
 
       if (columnId !== currentColumnId) {
@@ -177,26 +183,135 @@ function TaskDetails({
     }
   };
 
+  const handleDeleteTask = async () => {
+    if (isDeleting || !canEditTask) return;
+
+    setIsDeleting(true);
+    setDeleteError("");
+
+    try {
+      await taskService.deleteTask(workspaceId, projectId, task._id);
+
+      // Notify the board after the backend confirms deletion.
+      await onTaskDeleted?.(task._id);
+    } catch (error) {
+      setDeleteError(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to delete this task. Please try again.",
+      );
+
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Task actions */}
       {canEditTask && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {!isEditing && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditError("");
-                setIsEditing(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted"
-            >
-              <Pencil size={15} />
-              Edit task
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditError("");
+                  setIsEditing(true);
+                  setShowDeleteConfirmation(false);
+                }}
+                disabled={isDeleting}
+                className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Pencil size={15} />
+                Edit task
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError("");
+                  setShowDeleteConfirmation(true);
+                }}
+                disabled={isDeleting}
+                className="inline-flex items-center gap-2 rounded-lg border border-danger/30 px-3 py-2 text-sm font-medium text-danger transition hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={15} />
+                Delete task
+              </button>
+            </>
           )}
         </div>
       )}
 
+      {/* Delete confirmation */}
+      {showDeleteConfirmation && (
+        <section
+          className="rounded-xl border border-danger/30 bg-danger/5 p-4"
+          role="alertdialog"
+          aria-labelledby="delete-task-title"
+          aria-describedby="delete-task-description"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+              <AlertTriangle size={20} />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <h3
+                id="delete-task-title"
+                className="font-semibold text-foreground"
+              >
+                Delete this task?
+              </h3>
+
+              <p
+                id="delete-task-description"
+                className="mt-1 text-sm leading-6 text-muted-foreground"
+              >
+                Are you sure you want to delete{" "}
+                <span className="font-semibold text-foreground">
+                  "{task.title}"
+                </span>
+                ? This task will be removed from the active board. Its
+                historical record will be preserved.
+              </p>
+
+              {deleteError && (
+                <p className="mt-3 text-sm text-danger" role="alert">
+                  {deleteError}
+                </p>
+              )}
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeleteConfirmation(false);
+                    setDeleteError("");
+                  }}
+                  disabled={isDeleting}
+                  className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted disabled:opacity-50"
+                >
+                  <X size={15} />
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDeleteTask}
+                  disabled={isDeleting}
+                  className="inline-flex items-center gap-2 rounded-lg bg-danger px-3 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Trash2 size={15} />
+                  {isDeleting ? "Deleting..." : "Yes, delete task"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Edit task form */}
       {isEditing && (
         <section className="space-y-4 rounded-xl border border-border bg-background p-4">
           <div>
@@ -257,6 +372,7 @@ function TaskDetails({
         </div>
       </section>
 
+      {/* Task information */}
       <div className="grid grid-cols-1 gap-5 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
         <DetailItem icon={CalendarDays} label="Start date">
           {formatDate(task.startDate)}
@@ -313,9 +429,7 @@ function TaskDetails({
       {/* Task timestamps */}
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
         {task.createdAt && <p>Created: {formatDate(task.createdAt)}</p>}
-
         {task.updatedAt && <p>Last updated: {formatDate(task.updatedAt)}</p>}
-
         {task.completedAt && <p>Completed: {formatDate(task.completedAt)}</p>}
       </div>
 

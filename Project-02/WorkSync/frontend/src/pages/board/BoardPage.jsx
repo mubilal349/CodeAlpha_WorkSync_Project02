@@ -77,6 +77,8 @@ function BoardPage() {
   const [isLoadingTaskDetails, setIsLoadingTaskDetails] = useState(false);
   const [taskDetailsError, setTaskDetailsError] = useState("");
 
+  const [successMessage, setSuccessMessage] = useState("");
+
   useEffect(() => {
     if (!hasLoaded && !isLoadingWorkspaces) {
       fetchWorkspaces().catch(() => {});
@@ -309,6 +311,26 @@ function BoardPage() {
     [activeWorkspace?._id, projectId],
   );
 
+  // Remove a successfully deleted task from the board.
+  const handleTaskDeleted = useCallback(async (taskId) => {
+    if (!taskId) return;
+
+    // Immediately remove the deleted task from local board state.
+    setTasks((currentTasks) =>
+      currentTasks.filter((item) => String(item._id) !== String(taskId)),
+    );
+
+    // Close the task details modal.
+    setSelectedTask(null);
+    setTaskDetailsError("");
+
+    // Show success feedback.
+    setSuccessMessage("Task deleted successfully.");
+
+    // Reload board data to reflect updated task ordering.
+    setRefreshKey((current) => current + 1);
+  }, []);
+
   const handleCloseTaskDetails = () => {
     if (isLoadingTaskDetails) return;
 
@@ -469,6 +491,15 @@ function BoardPage() {
         <p className="text-sm text-muted-foreground">{board.description}</p>
       )}
 
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm font-medium text-success"
+        >
+          {successMessage}
+        </div>
+      )}
+
       <Board
         board={board}
         tasks={tasks}
@@ -534,6 +565,7 @@ function BoardPage() {
             columns={board?.columns || []}
             canEditTask={canCreateTask}
             onTaskUpdated={handleTaskUpdated}
+            onTaskDeleted={handleTaskDeleted}
           />
         ) : null}
       </Modal>

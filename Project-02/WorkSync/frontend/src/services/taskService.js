@@ -55,6 +55,14 @@ const taskService = {
 
     return response.data.data;
   },
+
+  deleteTask: async (workspaceId, projectId, taskId) => {
+    const response = await api.delete(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}`,
+    );
+
+    return response.data.data;
+  },
 };
 
 export default taskService;
