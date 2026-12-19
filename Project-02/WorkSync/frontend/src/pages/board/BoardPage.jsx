@@ -23,6 +23,7 @@ import Modal from "../../components/common/Modal";
 
 import Board from "../../components/board/Board";
 import TaskForm from "../../components/task/TaskForm";
+import TaskDetails from "../../components/task/TaskDetails";
 
 function getErrorMessage(error) {
   return (
@@ -71,6 +72,11 @@ function BoardPage() {
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [taskCreationError, setTaskCreationError] = useState("");
 
+  // Task details state.
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [isLoadingTaskDetails, setIsLoadingTaskDetails] = useState(false);
+  const [taskDetailsError, setTaskDetailsError] = useState("");
+
   useEffect(() => {
     if (!hasLoaded && !isLoadingWorkspaces) {
       fetchWorkspaces().catch(() => {});
@@ -87,6 +93,8 @@ function BoardPage() {
     setBoard(null);
     setTasks([]);
     setProjectMembers([]);
+    setSelectedTask(null);
+    setTaskDetailsError("");
 
     try {
       const projectResult = await projectService.getProjectById(
@@ -225,6 +233,36 @@ function BoardPage() {
     } finally {
       setIsCreatingTask(false);
     }
+  };
+
+  // Open a task and retrieve its complete details from the API.
+  const handleOpenTaskDetails = async (task) => {
+    if (!activeWorkspace?._id || !projectId || !task?._id) return;
+
+    setSelectedTask(null);
+    setTaskDetailsError("");
+    setIsLoadingTaskDetails(true);
+
+    try {
+      const result = await taskService.getTaskById(
+        activeWorkspace._id,
+        projectId,
+        task._id,
+      );
+
+      setSelectedTask(result?.task || result);
+    } catch (requestError) {
+      setTaskDetailsError(getErrorMessage(requestError));
+    } finally {
+      setIsLoadingTaskDetails(false);
+    }
+  };
+
+  const handleCloseTaskDetails = () => {
+    if (isLoadingTaskDetails) return;
+
+    setSelectedTask(null);
+    setTaskDetailsError("");
   };
 
   if (!hasLoaded || isLoadingWorkspaces || isLoading) {
@@ -384,8 +422,10 @@ function BoardPage() {
         board={board}
         tasks={tasks}
         onAddTask={canCreateTask ? handleOpenTaskForm : undefined}
+        onTaskClick={handleOpenTaskDetails}
       />
 
+      {/* Create task modal */}
       <Modal
         isOpen={Boolean(selectedColumn)}
         onClose={handleCloseTaskForm}
@@ -408,6 +448,40 @@ function BoardPage() {
             onCancel={handleCloseTaskForm}
           />
         )}
+      </Modal>
+
+      {/* Task details modal */}
+      <Modal
+        isOpen={
+          isLoadingTaskDetails ||
+          Boolean(selectedTask) ||
+          Boolean(taskDetailsError)
+        }
+        onClose={handleCloseTaskDetails}
+        title="Task details"
+        description="View task information, comments and project activity."
+        size="xl"
+        closeOnOverlay={!isLoadingTaskDetails}
+      >
+        {isLoadingTaskDetails ? (
+          <Loader label="Loading task details..." />
+        ) : taskDetailsError ? (
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <AlertCircle size={30} className="text-danger" />
+
+            <p className="text-sm text-muted-foreground">{taskDetailsError}</p>
+
+            <Button variant="secondary" onClick={handleCloseTaskDetails}>
+              Close
+            </Button>
+          </div>
+        ) : selectedTask ? (
+          <TaskDetails
+            task={selectedTask}
+            workspaceId={activeWorkspace._id}
+            projectId={projectId}
+          />
+        ) : null}
       </Modal>
     </div>
   );
