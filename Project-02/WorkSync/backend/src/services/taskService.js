@@ -20,6 +20,16 @@ const recordTaskActivity = async (activityData) => {
   }
 };
 
+const formatActivityDate = (value) => {
+  if (!value) return null;
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return null;
+
+  return date.toISOString().slice(0, 10);
+};
+
 const getProjectAccess = async (workspaceId, projectId, userId) => {
   const workspace = await Workspace.findOne({
     _id: workspaceId,
@@ -389,16 +399,35 @@ const updateTask = async (
   ];
 
   const changedFields = [];
+  const changes = {};
 
   for (const field of allowedFields) {
     if (updateData[field] !== undefined) {
       const previousValue = task[field];
+      const nextValue = updateData[field];
 
-      if (String(previousValue ?? "") !== String(updateData[field] ?? "")) {
+      const isDateField = ["startDate", "dueDate"].includes(field);
+
+      const previousComparable = isDateField
+        ? formatActivityDate(previousValue)
+        : String(previousValue ?? "");
+
+      const nextComparable = isDateField
+        ? formatActivityDate(nextValue)
+        : String(nextValue ?? "");
+
+      if (previousComparable !== nextComparable) {
         changedFields.push(field);
+
+        changes[field] = {
+          from: isDateField
+            ? formatActivityDate(previousValue)
+            : (previousValue ?? null),
+          to: isDateField ? formatActivityDate(nextValue) : (nextValue ?? null),
+        };
       }
 
-      task[field] = updateData[field];
+      task[field] = nextValue;
     }
   }
 
@@ -421,6 +450,7 @@ const updateTask = async (
       description: `updated task "${task.title}"`,
       metadata: {
         changedFields,
+        changes,
       },
     });
 

@@ -25,11 +25,7 @@ const toDateInputValue = (value) => {
 const toIsoDate = (value) => {
   if (!value) return null;
 
-  const date = new Date(`${value}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) return null;
-
-  return date.toISOString();
+  return new Date(`${value}T00:00:00.000Z`).toISOString();
 };
 
 function TaskEditForm({
