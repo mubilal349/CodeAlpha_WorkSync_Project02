@@ -49,15 +49,29 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     throw new ApiError(404, "Project not found.");
   }
 
-  const projectMembership = await ProjectMember.findOne({
+  // Retrieve the existing membership, including removed memberships.
+  const existingProjectMembership = await ProjectMember.findOne({
     project: projectId,
     user: userId,
-    status: "active",
   });
+
+  const projectMembership =
+    existingProjectMembership?.status === "active"
+      ? existingProjectMembership
+      : null;
 
   const hasWorkspaceAdminAccess = ["owner", "admin"].includes(
     workspaceMembership.role,
   );
+
+  // Prevent removed project members from regaining access
+  // through workspace-level project visibility.
+  if (
+    existingProjectMembership?.status === "removed" &&
+    !hasWorkspaceAdminAccess
+  ) {
+    throw new ApiError(403, "You no longer have access to this project.");
+  }
 
   const hasWorkspaceProjectAccess = project.visibility === "workspace";
 
@@ -333,7 +347,6 @@ const getTaskById = async (workspaceId, projectId, taskId, userId) => {
 };
 
 // Update task details.
-
 const updateTask = async (
   workspaceId,
   projectId,
@@ -600,7 +613,6 @@ const assignTask = async (
   );
 
   const previousAssignees = task.assignees.map(String);
-
   const newAssignees = assignees.map(String);
 
   const hasChanged =

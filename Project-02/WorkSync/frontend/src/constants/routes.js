@@ -11,12 +11,15 @@ const ROUTES = {
   WORKSPACES: "/workspaces",
   WORKSPACE_DETAILS: "/workspaces/:workspaceId",
   WORKSPACE_SETTINGS: "/workspaces/:workspaceId/settings",
+
   PROJECTS: "/projects",
   PROJECT_DETAILS: "/projects/:projectId",
   PROJECT_SETTINGS: "/projects/:projectId/settings",
-  BOARD: "/projects/:projectId/boards/:boardId",
+  BOARD: "/projects/:projectId/board",
+
   PROFILE_SETTINGS: "/settings/profile",
   ACCOUNT_SETTINGS: "/settings/account",
+
   NOT_FOUND: "*",
 };
 

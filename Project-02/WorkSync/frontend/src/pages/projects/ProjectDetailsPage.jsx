@@ -14,6 +14,7 @@ import {
   UserRound,
   AlertCircle,
   AlertTriangle,
+  LayoutDashboard,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -323,6 +324,15 @@ function ProjectDetailsPage() {
             >
               <RefreshCw size={15} />
               Refresh
+            </Button>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => navigate(`/projects/${projectId}/board`)}
+            >
+              <LayoutDashboard size={15} />
+              Open project board
             </Button>
 
             {project.status !== "archived" && (
