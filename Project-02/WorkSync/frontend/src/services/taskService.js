@@ -13,6 +13,16 @@ const taskService = {
     return response.data.data;
   },
 
+  // Create a task in a specific board column.
+  createTask: async (workspaceId, projectId, taskData) => {
+    const response = await api.post(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks`,
+      taskData,
+    );
+
+    return response.data.data;
+  },
+
   // Retrieve an individual task.
   getTaskById: async (workspaceId, projectId, taskId) => {
     const response = await api.get(

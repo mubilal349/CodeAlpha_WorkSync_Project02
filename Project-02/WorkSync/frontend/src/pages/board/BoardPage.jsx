@@ -19,7 +19,10 @@ import taskService from "../../services/taskService";
 import Button from "../../components/common/Button";
 import Card from "../../components/common/Card";
 import Loader from "../../components/common/Loader";
+import Modal from "../../components/common/Modal";
+
 import Board from "../../components/board/Board";
+import TaskForm from "../../components/task/TaskForm";
 
 function getErrorMessage(error) {
   return (
@@ -37,6 +40,10 @@ function getManagerId(project) {
   return project?.manager?._id || project?.manager || "";
 }
 
+function getMemberUserId(member) {
+  return member?.user?._id || member?.user?.id || member?.user || "";
+}
+
 function BoardPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -51,12 +58,18 @@ function BoardPage() {
   const [project, setProject] = useState(null);
   const [board, setBoard] = useState(null);
   const [tasks, setTasks] = useState([]);
+  const [projectMembers, setProjectMembers] = useState([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isCreatingBoard, setIsCreatingBoard] = useState(false);
   const [isBoardMissing, setIsBoardMissing] = useState(false);
+
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const [selectedColumn, setSelectedColumn] = useState(null);
+  const [isCreatingTask, setIsCreatingTask] = useState(false);
+  const [taskCreationError, setTaskCreationError] = useState("");
 
   useEffect(() => {
     if (!hasLoaded && !isLoadingWorkspaces) {
@@ -73,6 +86,7 @@ function BoardPage() {
     setProject(null);
     setBoard(null);
     setTasks([]);
+    setProjectMembers([]);
 
     try {
       const projectResult = await projectService.getProjectById(
@@ -101,14 +115,22 @@ function BoardPage() {
 
       setBoard(loadedBoard);
 
-      const taskResult = await taskService.getProjectTasks(
-        activeWorkspace._id,
-        projectId,
-        { page: 1, limit: 100 },
-      );
+      const [taskResult, memberResult] = await Promise.all([
+        taskService.getProjectTasks(activeWorkspace._id, projectId, {
+          page: 1,
+          limit: 100,
+        }),
+        projectService.getProjectMembers(activeWorkspace._id, projectId),
+      ]);
 
       setTasks(
         Array.isArray(taskResult) ? taskResult : taskResult?.tasks || [],
+      );
+
+      setProjectMembers(
+        Array.isArray(memberResult)
+          ? memberResult
+          : memberResult?.members || [],
       );
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -121,16 +143,24 @@ function BoardPage() {
     loadBoardData();
   }, [loadBoardData, refreshKey]);
 
-  const currentUserId = getUserId(user);
+  const currentUserId = String(getUserId(user));
+
   const isWorkspaceAdmin = ["owner", "admin"].includes(
     activeWorkspace?.membershipRole,
   );
 
   const isProjectManager =
-    Boolean(currentUserId) &&
-    String(getManagerId(project)) === String(currentUserId);
+    Boolean(currentUserId) && String(getManagerId(project)) === currentUserId;
+
+  const currentProjectMembership = projectMembers.find(
+    (member) => String(getMemberUserId(member)) === currentUserId,
+  );
 
   const canCreateBoard = isWorkspaceAdmin || isProjectManager;
+
+  const canCreateTask =
+    isWorkspaceAdmin ||
+    ["manager", "contributor"].includes(currentProjectMembership?.role);
 
   const handleCreateBoard = async () => {
     if (
@@ -153,6 +183,47 @@ function BoardPage() {
       setError(getErrorMessage(requestError));
     } finally {
       setIsCreatingBoard(false);
+    }
+  };
+
+  const handleOpenTaskForm = (column) => {
+    if (!canCreateTask) return;
+
+    setTaskCreationError("");
+    setSelectedColumn(column);
+  };
+
+  const handleCloseTaskForm = () => {
+    if (isCreatingTask) return;
+
+    setSelectedColumn(null);
+    setTaskCreationError("");
+  };
+
+  const handleCreateTask = async (taskData) => {
+    if (
+      !activeWorkspace?._id ||
+      !projectId ||
+      !selectedColumn ||
+      !canCreateTask ||
+      isCreatingTask
+    ) {
+      return;
+    }
+
+    setIsCreatingTask(true);
+    setTaskCreationError("");
+
+    try {
+      await taskService.createTask(activeWorkspace._id, projectId, taskData);
+
+      setSelectedColumn(null);
+      setTaskCreationError("");
+      setRefreshKey((current) => current + 1);
+    } catch (requestError) {
+      setTaskCreationError(getErrorMessage(requestError));
+    } finally {
+      setIsCreatingTask(false);
     }
   };
 
@@ -309,7 +380,35 @@ function BoardPage() {
         <p className="text-sm text-muted-foreground">{board.description}</p>
       )}
 
-      <Board board={board} tasks={tasks} />
+      <Board
+        board={board}
+        tasks={tasks}
+        onAddTask={canCreateTask ? handleOpenTaskForm : undefined}
+      />
+
+      <Modal
+        isOpen={Boolean(selectedColumn)}
+        onClose={handleCloseTaskForm}
+        title="Create a task"
+        description={
+          selectedColumn
+            ? `Add a new task to ${selectedColumn.name}.`
+            : "Add a new task to your project."
+        }
+        size="lg"
+        closeOnOverlay={!isCreatingTask}
+      >
+        {selectedColumn && (
+          <TaskForm
+            column={selectedColumn}
+            members={projectMembers}
+            isSubmitting={isCreatingTask}
+            error={taskCreationError}
+            onSubmit={handleCreateTask}
+            onCancel={handleCloseTaskForm}
+          />
+        )}
+      </Modal>
     </div>
   );
 }
