@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 190" role="img" aria-labelledby="title desc">
+  <title id="title">WorkSync</title>
+  <desc id="desc">WorkSync teamwork symbol and wordmark, with colors that adapt to light and dark system themes.</desc>
+  <defs>
+    <linearGradient id="ws-blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#20B8F3"/>
+      <stop offset=".55" stop-color="#176BFA"/>
+      <stop offset="1" stop-color="#7139F5"/>
+    </linearGradient>
+    <linearGradient id="ws-purple" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#176BFA"/>
+      <stop offset="1" stop-color="#7139F5"/>
+    </linearGradient>
+    <style>
+      .work { fill: #101B35; }
+      .tag { fill: #56627C; }
+      .divider { stroke: #C5CEE2; }
+      @media (prefers-color-scheme: dark) {
+        .work { fill: #F7F9FF; }
+        .tag { fill: #C2CCE3; }
+        .divider { stroke: #64769D; }
+      }
+    </style>
+  </defs>
+
+  <!-- WorkSync teamwork mark -->
+  <g transform="translate(24 17)">
+    <circle cx="83" cy="19" r="11.5" fill="url(#ws-blue)"/>
+    <circle cx="40" cy="42" r="9.5" fill="#176BFA"/>
+    <circle cx="126" cy="42" r="9.5" fill="#7139F5"/>
+    <circle cx="15" cy="68" r="7.5" fill="#20B8F3"/>
+    <circle cx="151" cy="68" r="7.5" fill="#7139F5"/>
+    <path d="M9 91 C9 72 20 61 37 61 C53 61 63 73 66 91 L75 129 C77 139 70 148 59 148 L39 148 C28 148 20 141 17 131 Z" fill="url(#ws-blue)"/>
+    <path d="M48 91 C48 63 62 48 83 48 C104 48 118 63 118 91 L118 132 C118 142 110 150 99 150 L68 150 C57 150 49 142 49 132 Z" fill="url(#ws-blue)"/>
+    <path d="M100 91 C103 73 114 61 131 61 C148 61 159 73 159 92 L150 131 C148 141 141 148 130 148 L110 148 C99 148 92 140 94 129 Z" fill="url(#ws-purple)"/>
+    <path d="M57 103 L82 128 L132 66" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".94"/>
+  </g>
+
+  <path class="divider" d="M218 28 V162" fill="none" stroke-width="2.5"/>
+
+  <!-- Wordmark -->
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="76" font-weight="750" letter-spacing="-3">
+    <text x="258" y="105" class="work">Work</text>
+    <text x="428" y="105" fill="url(#ws-purple)">Sync</text>
+  </g>
+  <text x="263" y="145" class="tag"
+        font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="19" font-weight="500" letter-spacing="1.05">Better teamwork, together.</text>
+</svg>

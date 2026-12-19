@@ -68,8 +68,12 @@ function Navbar({ onMenuClick }) {
         </button>
 
         <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-base font-bold text-primary-foreground">
-            W
+          <div className="flex size-11 items-center justify-center overflow-hidden rounded-xl">
+            <img
+              src="../images/logo.jpeg"
+              alt="Logo"
+              className="size-full object-cover"
+            />
           </div>
 
           <div>
