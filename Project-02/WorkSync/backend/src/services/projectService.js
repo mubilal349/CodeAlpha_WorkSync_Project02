@@ -57,11 +57,20 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     throw new ApiError(404, "Project not found.");
   }
 
-  const projectMembership = await ProjectMember.findOne({
+  // Find the user's project membership, regardless of its status.
+  const existingMembership = await ProjectMember.findOne({
     project: projectId,
     user: userId,
-    status: "active",
   });
+
+  // Explicitly removed members must not regain access
+  // through workspace-level project visibility.
+  if (existingMembership?.status === "removed") {
+    throw new ApiError(403, "You have been removed from this project.");
+  }
+
+  const projectMembership =
+    existingMembership?.status === "active" ? existingMembership : null;
 
   const hasWorkspaceAdminAccess = ["owner", "admin"].includes(
     workspaceMembership.role,
@@ -188,8 +197,6 @@ const createProject = async (workspaceId, userId, projectData) => {
 };
 
 // Get projects accessible to the current user in a workspace.
-
-// Get projects accessible to the current user in a workspace.
 const getWorkspaceProjects = async (workspaceId, userId) => {
   const { membership: workspaceMembership } = await getWorkspaceMembership(
     workspaceId,
@@ -212,9 +219,25 @@ const getWorkspaceProjects = async (workspaceId, userId) => {
       status: "active",
     }).select("project role");
 
+    const removedMemberships = await ProjectMember.find({
+      user: userId,
+      status: "removed",
+    }).select("project");
+
     const projectIds = memberships.map((membership) => membership.project);
 
-    filter.$or = [{ visibility: "workspace" }, { _id: { $in: projectIds } }];
+    const removedProjectIds = removedMemberships.map(
+      (membership) => membership.project,
+    );
+
+    filter.$and = [
+      {
+        $or: [{ visibility: "workspace" }, { _id: { $in: projectIds } }],
+      },
+      {
+        _id: { $nin: removedProjectIds },
+      },
+    ];
   }
 
   const projects = await Project.find(filter)
