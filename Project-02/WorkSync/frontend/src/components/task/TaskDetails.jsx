@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 
+import TaskAssigneeManager from "./TaskAssigneeManager";
+
 import TaskActivity from "./TaskActivity";
 import TaskComments from "./TaskComments";
 import TaskEditForm from "./TaskEditForm";
@@ -111,6 +113,7 @@ function TaskDetails({
   workspaceId,
   projectId,
   columns = [],
+  members = [],
   canEditTask = false,
   onTaskUpdated,
   onTaskDeleted,
@@ -119,6 +122,7 @@ function TaskDetails({
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
+  const [isManagingAssignees, setIsManagingAssignees] = useState(false);
 
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -337,6 +341,17 @@ function TaskDetails({
         </section>
       )}
 
+      {isManagingAssignees && canEditTask && (
+        <TaskAssigneeManager
+          task={task}
+          members={members}
+          workspaceId={workspaceId}
+          projectId={projectId}
+          onTaskUpdated={onTaskUpdated}
+          onCancel={() => setIsManagingAssignees(false)}
+        />
+      )}
+
       {/* Task overview */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -399,30 +414,44 @@ function TaskDetails({
         </DetailItem>
 
         <DetailItem icon={Users} label={`Assignees (${assignees.length})`}>
-          {assignees.length > 0 ? (
-            <div className="space-y-2">
-              {assignees.map((assignee) => (
-                <div
-                  key={assignee._id}
-                  className="flex min-w-0 items-center gap-2"
-                >
-                  <UserAvatar user={assignee} size="sm" />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {assignee.name || "Unnamed user"}
-                    </p>
-                    {assignee.email && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {assignee.email}
+          <div className="space-y-3">
+            {assignees.length > 0 ? (
+              <div className="space-y-2">
+                {assignees.map((assignee) => (
+                  <div
+                    key={assignee._id}
+                    className="flex min-w-0 items-center gap-2"
+                  >
+                    <UserAvatar user={assignee} size="sm" />
+
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {assignee.name || "Unnamed user"}
                       </p>
-                    )}
+
+                      {assignee.email && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {assignee.email}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <span className="text-muted-foreground">Unassigned</span>
-          )}
+                ))}
+              </div>
+            ) : (
+              <span className="text-muted-foreground">Unassigned</span>
+            )}
+
+            {canEditTask && (
+              <button
+                type="button"
+                onClick={() => setIsManagingAssignees(true)}
+                className="text-xs font-semibold text-primary transition hover:underline"
+              >
+                Manage assignees
+              </button>
+            )}
+          </div>
         </DetailItem>
       </div>
 

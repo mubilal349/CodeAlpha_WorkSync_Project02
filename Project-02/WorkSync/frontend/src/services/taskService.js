@@ -44,6 +44,15 @@ const taskService = {
     return response.data.data;
   },
 
+  assignTask: async (workspaceId, projectId, taskId, assignees) => {
+    const response = await api.patch(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/assign`,
+      { assignees },
+    );
+
+    return response.data.data;
+  },
+
   moveTask: async (workspaceId, projectId, taskId, columnId, order) => {
     const response = await api.patch(
       `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/move`,

@@ -566,6 +566,7 @@ function BoardPage() {
             canEditTask={canCreateTask}
             onTaskUpdated={handleTaskUpdated}
             onTaskDeleted={handleTaskDeleted}
+            members={projectMembers}
           />
         ) : null}
       </Modal>
