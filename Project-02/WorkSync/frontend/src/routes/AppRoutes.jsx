@@ -97,7 +97,7 @@ function AppRoutes() {
 
           <Route
             path={ROUTES.ACCOUNT_SETTINGS}
-            element={(element = <AccountSettingsPage />)}
+            element={<AccountSettingsPage />}
           />
         </Route>
       </Route>

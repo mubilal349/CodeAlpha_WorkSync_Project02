@@ -51,7 +51,7 @@ const navigationGroups = [
     items: [
       {
         label: "Settings",
-        path: ROUTES.ACCOUNT_SETTINGS,
+        path: ROUTES.PROFILE_SETTINGS,
         icon: Settings,
       },
     ],
