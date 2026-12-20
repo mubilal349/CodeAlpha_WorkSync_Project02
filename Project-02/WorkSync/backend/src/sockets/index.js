@@ -18,6 +18,12 @@ const initializeSocket = (httpServer) => {
   io.use(socketAuth);
 
   io.on("connection", (socket) => {
+    // Make authenticated user details available to project presence tracking.
+    socket.data.user = socket.user;
+
+    // Track project rooms joined by this socket.
+    socket.data.projectRooms = new Set();
+
     // Each authenticated user joins their private notification room.
     socket.join(`user:${socket.user.id}`);
 

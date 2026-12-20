@@ -13,6 +13,7 @@ import {
 
 const JWT_SECRET = "worksync_socket_test_secret_key_2026_only";
 const TEST_USER_ID = "65a123456789012345678901";
+const SECOND_USER_ID = "65a123456789012345678904";
 const WORKSPACE_ID = "65a123456789012345678902";
 const PROJECT_ID = "65a123456789012345678903";
 
@@ -64,7 +65,7 @@ const { default: ProjectMember } =
 const { initializeSocket, getIO, closeSocket } =
   await import("../src/sockets/index.js");
 
-describe("Socket.IO authentication and project rooms", () => {
+describe("Socket.IO authentication, project rooms, and presence", () => {
   let server;
   let serverAddress;
 
@@ -82,12 +83,19 @@ describe("Socket.IO authentication and project rooms", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    User.findById.mockResolvedValue({
-      _id: { toString: () => TEST_USER_ID },
-      email: "socket-test@example.com",
-      name: "Socket Test User",
-      avatar: null,
-      status: "active",
+    User.findById.mockImplementation(async (userId) => {
+      const id = userId.toString();
+
+      return {
+        _id: { toString: () => id },
+        email:
+          id === SECOND_USER_ID
+            ? "second-user@example.com"
+            : "socket-test@example.com",
+        name: id === SECOND_USER_ID ? "Second User" : "Socket Test User",
+        avatar: null,
+        status: "active",
+      };
     });
 
     Workspace.findOne.mockResolvedValue({
@@ -121,8 +129,8 @@ describe("Socket.IO authentication and project rooms", () => {
     await closeSocket();
   });
 
-  const createToken = () =>
-    jwt.sign({ id: TEST_USER_ID }, JWT_SECRET, {
+  const createToken = (userId = TEST_USER_ID) =>
+    jwt.sign({ id: userId }, JWT_SECRET, {
       expiresIn: "5m",
     });
 
@@ -136,8 +144,8 @@ describe("Socket.IO authentication and project rooms", () => {
     return client;
   };
 
-  const connectAuthenticatedClient = async () => {
-    const client = connectClient(createToken());
+  const connectAuthenticatedClient = async (userId = TEST_USER_ID) => {
+    const client = connectClient(createToken(userId));
 
     await new Promise((resolve, reject) => {
       client.once("connect", resolve);
@@ -431,6 +439,168 @@ describe("Socket.IO authentication and project rooms", () => {
       expect(roomSockets).toHaveLength(0);
     } finally {
       client.disconnect();
+    }
+  });
+
+  // Live User Presence tests
+
+  it("returns unique project members in the presence snapshot", async () => {
+    const firstClient = await connectAuthenticatedClient(TEST_USER_ID);
+    const secondClient = await connectAuthenticatedClient(SECOND_USER_ID);
+
+    try {
+      const firstResponse = await emitWithAcknowledgment(
+        firstClient,
+        "project:join",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(firstResponse.success).toBe(true);
+      expect(firstResponse.data.users).toHaveLength(1);
+
+      const secondResponse = await emitWithAcknowledgment(
+        secondClient,
+        "project:join",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(secondResponse.success).toBe(true);
+      expect(secondResponse.data.users).toHaveLength(2);
+
+      expect(secondResponse.data.users).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            userId: TEST_USER_ID,
+            name: "Socket Test User",
+          }),
+          expect.objectContaining({
+            userId: SECOND_USER_ID,
+            name: "Second User",
+          }),
+        ]),
+      );
+    } finally {
+      firstClient.disconnect();
+      secondClient.disconnect();
+    }
+  });
+
+  it("broadcasts presence joined and left events", async () => {
+    const firstClient = await connectAuthenticatedClient(TEST_USER_ID);
+    const secondClient = await connectAuthenticatedClient(SECOND_USER_ID);
+
+    try {
+      const joinedResponse = await emitWithAcknowledgment(
+        firstClient,
+        "project:join",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(joinedResponse.success).toBe(true);
+
+      const joinedEvent = new Promise((resolve) => {
+        firstClient.once("presence:joined", resolve);
+      });
+
+      const secondJoinResponse = await emitWithAcknowledgment(
+        secondClient,
+        "project:join",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(secondJoinResponse.success).toBe(true);
+
+      const joinedPayload = await joinedEvent;
+
+      expect(joinedPayload.user).toEqual({
+        userId: SECOND_USER_ID,
+        name: "Second User",
+        avatar: null,
+      });
+
+      const leftEvent = new Promise((resolve) => {
+        firstClient.once("presence:left", resolve);
+      });
+
+      const leaveResponse = await emitWithAcknowledgment(
+        secondClient,
+        "project:leave",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(leaveResponse.success).toBe(true);
+
+      const leftPayload = await leftEvent;
+
+      expect(leftPayload.userId).toBe(SECOND_USER_ID);
+      expect(leftPayload.workspaceId).toBe(WORKSPACE_ID);
+      expect(leftPayload.projectId).toBe(PROJECT_ID);
+    } finally {
+      firstClient.disconnect();
+      secondClient.disconnect();
+    }
+  });
+
+  it("keeps a user present until their final session leaves", async () => {
+    const watcher = await connectAuthenticatedClient(TEST_USER_ID);
+    const firstSession = await connectAuthenticatedClient(SECOND_USER_ID);
+    const secondSession = await connectAuthenticatedClient(SECOND_USER_ID);
+
+    try {
+      await emitWithAcknowledgment(watcher, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      await emitWithAcknowledgment(firstSession, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      const secondJoinResponse = await emitWithAcknowledgment(
+        secondSession,
+        "project:join",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(secondJoinResponse.success).toBe(true);
+
+      const room = `workspace:${WORKSPACE_ID}:project:${PROJECT_ID}`;
+
+      const initialSockets = await getIO().in(room).fetchSockets();
+
+      expect(
+        initialSockets.filter(
+          (connectedSocket) => connectedSocket.data.user.id === SECOND_USER_ID,
+        ),
+      ).toHaveLength(2);
+
+      await emitWithAcknowledgment(firstSession, "project:leave", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      const remainingSockets = await getIO().in(room).fetchSockets();
+
+      expect(
+        remainingSockets.filter(
+          (connectedSocket) => connectedSocket.data.user.id === SECOND_USER_ID,
+        ),
+      ).toHaveLength(1);
+
+      const leftEvent = new Promise((resolve) => {
+        watcher.once("presence:left", resolve);
+      });
+
+      secondSession.disconnect();
+
+      const leftPayload = await leftEvent;
+
+      expect(leftPayload.userId).toBe(SECOND_USER_ID);
+    } finally {
+      watcher.disconnect();
+      firstSession.disconnect();
+      secondSession.disconnect();
     }
   });
 });

@@ -4,6 +4,26 @@ const createProjectRoom = (workspaceId, projectId) =>
 const isValidObjectId = (value) =>
   typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
 
+const getPresenceUsers = (sockets) => {
+  const users = new Map();
+
+  sockets.forEach((connectedSocket) => {
+    const user = connectedSocket.data?.user;
+
+    if (!user?.id || users.has(user.id)) {
+      return;
+    }
+
+    users.set(user.id, {
+      userId: user.id,
+      name: user.name,
+      avatar: user.avatar || null,
+    });
+  });
+
+  return Array.from(users.values());
+};
+
 const socketHandler = (io, socket) => {
   socket.emit("socket:connected", {
     success: true,
@@ -111,7 +131,38 @@ const socketHandler = (io, socket) => {
 
       const room = createProjectRoom(workspaceId, projectId);
 
+      const alreadyJoined = socket.rooms.has(room);
+
+      // Get existing sessions before joining this socket.
+      const existingSockets = await io.in(room).fetchSockets();
+
+      const alreadyPresent = existingSockets.some(
+        (connectedSocket) => connectedSocket.data?.user?.id === socket.user.id,
+      );
+
       await socket.join(room);
+
+      socket.data.projectRooms.add(room);
+
+      // Notify other project members only when this is the user's
+      // first active session in this project.
+      if (!alreadyPresent && !alreadyJoined) {
+        socket.to(room).emit("presence:joined", {
+          workspaceId,
+          projectId,
+          user: {
+            userId: socket.user.id,
+            name: socket.user.name,
+            avatar: socket.user.avatar || null,
+          },
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // Return a unique user list, regardless of how many sessions
+      // each user currently has open.
+      const roomSockets = await io.in(room).fetchSockets();
+      const users = getPresenceUsers(roomSockets);
 
       return respond({
         success: true,
@@ -120,6 +171,7 @@ const socketHandler = (io, socket) => {
           workspaceId,
           projectId,
           room,
+          users,
         },
       });
     } catch (error) {
@@ -132,7 +184,8 @@ const socketHandler = (io, socket) => {
     }
   });
 
-  // Leaving a room does not require a database permission check.
+  // Leave a project room and update presence when the user's
+  // final active session leaves.
   socket.on("project:leave", async (payload = {}, acknowledge) => {
     const respond = (result) => {
       if (typeof acknowledge === "function") acknowledge(result);
@@ -150,7 +203,38 @@ const socketHandler = (io, socket) => {
 
       const room = createProjectRoom(workspaceId, projectId);
 
+      if (!socket.rooms.has(room)) {
+        socket.data.projectRooms.delete(room);
+
+        return respond({
+          success: true,
+          message: "Successfully left the project room.",
+          data: {
+            workspaceId,
+            projectId,
+            room,
+          },
+        });
+      }
+
       await socket.leave(room);
+
+      socket.data.projectRooms.delete(room);
+
+      const remainingSockets = await io.in(room).fetchSockets();
+
+      const hasRemainingSession = remainingSockets.some(
+        (connectedSocket) => connectedSocket.data?.user?.id === socket.user.id,
+      );
+
+      if (!hasRemainingSession) {
+        socket.to(room).emit("presence:left", {
+          workspaceId,
+          projectId,
+          userId: socket.user.id,
+          timestamp: new Date().toISOString(),
+        });
+      }
 
       return respond({
         success: true,
@@ -171,7 +255,35 @@ const socketHandler = (io, socket) => {
     }
   });
 
-  socket.on("disconnect", (reason) => {
+  // Socket.IO automatically removes disconnected sockets from rooms.
+  // Check whether another session for this user remains in each room.
+  socket.on("disconnect", async (reason) => {
+    const projectRooms = [...(socket.data.projectRooms || [])];
+
+    for (const room of projectRooms) {
+      try {
+        const remainingSockets = await io.in(room).fetchSockets();
+
+        const hasRemainingSession = remainingSockets.some(
+          (connectedSocket) =>
+            connectedSocket.data?.user?.id === socket.user.id,
+        );
+
+        if (!hasRemainingSession) {
+          const [, workspaceId, , projectId] = room.split(":");
+
+          io.to(room).emit("presence:left", {
+            workspaceId,
+            projectId,
+            userId: socket.user.id,
+            timestamp: new Date().toISOString(),
+          });
+        }
+      } catch (error) {
+        console.error("Project presence cleanup failed:", error);
+      }
+    }
+
     if (process.env.NODE_ENV !== "production") {
       console.log(`User ${socket.user.id} disconnected: ${reason}`);
     }
