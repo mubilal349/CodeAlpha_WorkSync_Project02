@@ -6,11 +6,14 @@ import {
   Plus,
   AlertCircle,
   FolderKanban,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import useWorkspaceStore from "../../stores/workspaceStore";
 import useAuth from "../../hooks/useAuth";
+import useSocket from "../../hooks/useSocket";
 
 import projectService from "../../services/projectService";
 import boardService from "../../services/boardService";
@@ -45,6 +48,24 @@ function getMemberUserId(member) {
   return member?.user?._id || member?.user?.id || member?.user || "";
 }
 
+function getTaskId(task) {
+  return task?._id ? String(task._id) : "";
+}
+
+function getColumnId(column) {
+  if (!column) return "";
+
+  if (typeof column === "object") {
+    return String(column._id || column.id || "");
+  }
+
+  return String(column);
+}
+
+function getTaskOrder(task) {
+  return Number.isFinite(Number(task?.order)) ? Number(task.order) : 0;
+}
+
 function BoardPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -72,12 +93,16 @@ function BoardPage() {
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [taskCreationError, setTaskCreationError] = useState("");
 
-  // Task details state.
   const [selectedTask, setSelectedTask] = useState(null);
   const [isLoadingTaskDetails, setIsLoadingTaskDetails] = useState(false);
   const [taskDetailsError, setTaskDetailsError] = useState("");
 
   const [successMessage, setSuccessMessage] = useState("");
+
+  // Drag-and-drop state.
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
+  const [isReordering, setIsReordering] = useState(false);
+  const [dragError, setDragError] = useState("");
 
   useEffect(() => {
     if (!hasLoaded && !isLoadingWorkspaces) {
@@ -147,11 +172,167 @@ function BoardPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeWorkspace?._id, projectId, hasLoaded]);
+  }, [activeWorkspace, projectId, hasLoaded]);
 
   useEffect(() => {
+    // This effect intentionally triggers asynchronous board data loading.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadBoardData();
   }, [loadBoardData, refreshKey]);
+
+  // Apply incoming task events to the current board without reloading it.
+  const handleSocketTaskEvent = useCallback((event, payload) => {
+    const eventTask = payload?.task;
+
+    if (event === "task:archived") {
+      const archivedTaskId = getTaskId(eventTask);
+
+      if (!archivedTaskId) return;
+
+      setTasks((currentTasks) =>
+        currentTasks.filter((task) => getTaskId(task) !== archivedTaskId),
+      );
+
+      setSelectedTask((currentTask) =>
+        getTaskId(currentTask) === archivedTaskId ? null : currentTask,
+      );
+
+      return;
+    }
+
+    if (event === "task:reordered") {
+      if (Array.isArray(eventTask)) {
+        const reorderedById = new Map(
+          eventTask
+            .filter((task) => getTaskId(task))
+            .map((task) => [getTaskId(task), task]),
+        );
+
+        setTasks((currentTasks) =>
+          currentTasks.map((task) => {
+            const updatedTask = reorderedById.get(getTaskId(task));
+
+            return updatedTask ? { ...task, ...updatedTask } : task;
+          }),
+        );
+
+        setSelectedTask((currentTask) => {
+          if (!currentTask) return currentTask;
+
+          const updatedTask = reorderedById.get(getTaskId(currentTask));
+
+          return updatedTask ? { ...currentTask, ...updatedTask } : currentTask;
+        });
+
+        return;
+      }
+
+      const reorderedTasks = payload?.metadata?.reorderedTasks;
+
+      if (Array.isArray(reorderedTasks)) {
+        const orderById = new Map(
+          reorderedTasks.map((item) => [String(item.taskId), item.order]),
+        );
+
+        setTasks((currentTasks) =>
+          currentTasks.map((task) => {
+            const taskId = getTaskId(task);
+
+            return orderById.has(taskId)
+              ? { ...task, order: orderById.get(taskId) }
+              : task;
+          }),
+        );
+      }
+
+      return;
+    }
+
+    if (!eventTask || Array.isArray(eventTask) || !getTaskId(eventTask)) {
+      return;
+    }
+
+    const updatedTaskId = getTaskId(eventTask);
+
+    // A move also changes the order of neighboring tasks in both columns.
+    // Apply those changes before updating the moved task itself.
+    if (event === "task:moved") {
+      const { previousColumnId, newColumnId, previousOrder, newOrder } =
+        payload?.metadata || {};
+
+      const oldColumnId = String(previousColumnId || "");
+      const targetColumnId = String(newColumnId || "");
+
+      const oldOrder = Number(previousOrder);
+      const targetOrder = Number(newOrder);
+
+      setTasks((currentTasks) =>
+        currentTasks.map((task) => {
+          if (getTaskId(task) === updatedTaskId) {
+            return { ...task, ...eventTask };
+          }
+
+          const taskColumnId = getColumnId(task.column);
+          const taskOrder = getTaskOrder(task);
+
+          if (
+            taskColumnId === oldColumnId &&
+            Number.isFinite(oldOrder) &&
+            taskOrder > oldOrder
+          ) {
+            return { ...task, order: taskOrder - 1 };
+          }
+
+          if (
+            taskColumnId === targetColumnId &&
+            Number.isFinite(targetOrder) &&
+            taskOrder >= targetOrder
+          ) {
+            return { ...task, order: taskOrder + 1 };
+          }
+
+          return task;
+        }),
+      );
+    } else {
+      // Upsert makes the event safe even when the current user also
+      // receives the event after completing a REST operation.
+      setTasks((currentTasks) => {
+        const existingIndex = currentTasks.findIndex(
+          (task) => getTaskId(task) === updatedTaskId,
+        );
+
+        if (existingIndex === -1) {
+          if (event !== "task:created") return currentTasks;
+
+          return [...currentTasks, eventTask];
+        }
+
+        return currentTasks.map((task) =>
+          getTaskId(task) === updatedTaskId ? { ...task, ...eventTask } : task,
+        );
+      });
+    }
+
+    // Keep an open task-details modal synchronized too.
+    setSelectedTask((currentTask) => {
+      if (getTaskId(currentTask) !== updatedTaskId) {
+        return currentTask;
+      }
+
+      return { ...currentTask, ...eventTask };
+    });
+  }, []);
+
+  // Connect only after the project and its board have loaded.
+  const { socketConnected, socketError } = useSocket({
+    workspaceId: activeWorkspace?._id,
+    projectId,
+    enabled: Boolean(
+      activeWorkspace?._id && project?._id && board?._id && !isLoading,
+    ),
+    onTaskEvent: handleSocketTaskEvent,
+  });
 
   const currentUserId = String(getUserId(user));
 
@@ -237,7 +418,202 @@ function BoardPage() {
     }
   };
 
-  // Open a task and retrieve its complete details from the API.
+  // Start a native browser drag operation.
+  const handleTaskDragStart = (event, task) => {
+    if (!canCreateTask || isReordering) {
+      event.preventDefault();
+      return;
+    }
+
+    const taskId = getTaskId(task);
+
+    if (!taskId) {
+      event.preventDefault();
+      return;
+    }
+
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", taskId);
+
+    setDragError("");
+    setDraggedTaskId(taskId);
+  };
+
+  const handleTaskDragEnd = () => {
+    setDraggedTaskId(null);
+  };
+
+  // Persist a task drop into the selected column and position.
+  const handleTaskDrop = useCallback(
+    async (taskId, targetColumnId, targetIndex) => {
+      if (
+        !canCreateTask ||
+        !activeWorkspace?._id ||
+        !projectId ||
+        isReordering
+      ) {
+        return;
+      }
+
+      const movingTaskId = String(taskId);
+      const destinationColumnId = String(targetColumnId);
+
+      const movingTask = tasks.find((task) => getTaskId(task) === movingTaskId);
+
+      if (!movingTask) return;
+
+      const sourceColumnId = getColumnId(movingTask.column);
+
+      if (!sourceColumnId || !destinationColumnId) return;
+
+      const sourceTasks = tasks
+        .filter((task) => getColumnId(task.column) === sourceColumnId)
+        .sort((first, second) => getTaskOrder(first) - getTaskOrder(second));
+
+      const sourceIndex = sourceTasks.findIndex(
+        (task) => getTaskId(task) === movingTaskId,
+      );
+
+      if (sourceIndex === -1) return;
+
+      const previousTasks = tasks;
+
+      setDragError("");
+      setSuccessMessage("");
+      setIsReordering(true);
+
+      try {
+        if (sourceColumnId === destinationColumnId) {
+          // Reorder within the same column.
+          const remainingTasks = sourceTasks.filter(
+            (task) => getTaskId(task) !== movingTaskId,
+          );
+
+          let insertionIndex = Number(targetIndex);
+
+          if (!Number.isFinite(insertionIndex)) {
+            insertionIndex = remainingTasks.length;
+          }
+
+          // The target index is measured before removing the dragged card.
+          if (sourceIndex < insertionIndex) {
+            insertionIndex -= 1;
+          }
+
+          insertionIndex = Math.max(
+            0,
+            Math.min(insertionIndex, remainingTasks.length),
+          );
+
+          if (insertionIndex === sourceIndex) {
+            return;
+          }
+
+          const reorderedTasks = [...remainingTasks];
+          reorderedTasks.splice(insertionIndex, 0, movingTask);
+
+          const orderById = new Map(
+            reorderedTasks.map((task, index) => [getTaskId(task), index]),
+          );
+
+          // Optimistic update: reorder immediately in the current browser.
+          setTasks((currentTasks) =>
+            currentTasks.map((task) => {
+              const nextOrder = orderById.get(getTaskId(task));
+
+              return nextOrder === undefined
+                ? task
+                : { ...task, order: nextOrder };
+            }),
+          );
+
+          await taskService.reorderTasks(
+            activeWorkspace._id,
+            projectId,
+            destinationColumnId,
+            reorderedTasks.map((task, index) => ({
+              taskId: getTaskId(task),
+              order: index,
+            })),
+          );
+
+          setSuccessMessage("Task order updated.");
+        } else {
+          // Cross-column moves are applied by the server and broadcast
+          // to all connected sessions through task:moved.
+          const destinationTasks = tasks
+            .filter((task) => getColumnId(task.column) === destinationColumnId)
+            .sort(
+              (first, second) => getTaskOrder(first) - getTaskOrder(second),
+            );
+
+          const insertionIndex = Math.max(
+            0,
+            Math.min(
+              Number.isFinite(Number(targetIndex))
+                ? Number(targetIndex)
+                : destinationTasks.length,
+              destinationTasks.length,
+            ),
+          );
+
+          const result = await taskService.moveTask(
+            activeWorkspace._id,
+            projectId,
+            movingTaskId,
+            {
+              columnId: destinationColumnId,
+              order: insertionIndex,
+            },
+          );
+
+          const updatedTask = result?.task || result;
+
+          if (updatedTask?._id) {
+            setTasks((currentTasks) =>
+              currentTasks.map((task) =>
+                getTaskId(task) === movingTaskId
+                  ? { ...task, ...updatedTask }
+                  : task,
+              ),
+            );
+
+            setSelectedTask((currentTask) =>
+              getTaskId(currentTask) === movingTaskId
+                ? { ...currentTask, ...updatedTask }
+                : currentTask,
+            );
+          }
+
+          // Refresh the authoritative order for the initiating session.
+          // This also covers a temporarily disconnected socket.
+          const taskResult = await taskService.getProjectTasks(
+            activeWorkspace._id,
+            projectId,
+            {
+              page: 1,
+              limit: 100,
+            },
+          );
+
+          setTasks(
+            Array.isArray(taskResult) ? taskResult : taskResult?.tasks || [],
+          );
+
+          setSuccessMessage("Task moved successfully.");
+        }
+      } catch (requestError) {
+        // Restore the previous ordering if persistence fails.
+        setTasks(previousTasks);
+        setDragError(getErrorMessage(requestError));
+      } finally {
+        setIsReordering(false);
+        setDraggedTaskId(null);
+      }
+    },
+    [activeWorkspace, projectId, tasks, canCreateTask, isReordering],
+  );
+
   const handleOpenTaskDetails = async (task) => {
     if (!activeWorkspace?._id || !projectId || !task?._id) return;
 
@@ -260,7 +636,6 @@ function BoardPage() {
     }
   };
 
-  // Refresh the board and selected task after editing or moving a task.
   const handleTaskUpdated = useCallback(
     async (updatedTask) => {
       const taskData = updatedTask?.task || updatedTask;
@@ -269,10 +644,8 @@ function BoardPage() {
         return;
       }
 
-      // Update the selected task immediately so the details stay open.
       setSelectedTask(taskData);
 
-      // Update the current board task while fresh data is retrieved.
       setTasks((currentTasks) =>
         currentTasks.map((item) =>
           String(item._id) === String(taskData._id)
@@ -303,31 +676,24 @@ function BoardPage() {
 
         setSelectedTask(detailResult?.task || detailResult);
       } catch (requestError) {
-        // Keep the successfully updated task visible if refreshing fails.
         setSelectedTask(taskData);
         console.error("Unable to refresh updated task:", requestError);
       }
     },
-    [activeWorkspace?._id, projectId],
+    [activeWorkspace, projectId],
   );
 
-  // Remove a successfully deleted task from the board.
   const handleTaskDeleted = useCallback(async (taskId) => {
     if (!taskId) return;
 
-    // Immediately remove the deleted task from local board state.
     setTasks((currentTasks) =>
       currentTasks.filter((item) => String(item._id) !== String(taskId)),
     );
 
-    // Close the task details modal.
     setSelectedTask(null);
     setTaskDetailsError("");
-
-    // Show success feedback.
     setSuccessMessage("Task deleted successfully.");
 
-    // Reload board data to reflect updated task ordering.
     setRefreshKey((current) => current + 1);
   }, []);
 
@@ -477,15 +843,48 @@ function BoardPage() {
           </div>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setRefreshKey((current) => current + 1)}
-        >
-          <RefreshCw size={15} />
-          Refresh board
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            title={
+              socketError
+                ? socketError
+                : socketConnected
+                  ? "Live updates connected"
+                  : "Connecting to live updates"
+            }
+            role="status"
+          >
+            {socketConnected ? (
+              <>
+                <Wifi size={15} className="text-success" />
+                <span>Live</span>
+              </>
+            ) : (
+              <>
+                <WifiOff size={15} />
+                <span>{socketError ? "Offline" : "Connecting..."}</span>
+              </>
+            )}
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setRefreshKey((current) => current + 1)}
+          >
+            <RefreshCw size={15} />
+            Refresh board
+          </Button>
+        </div>
       </div>
+
+      {socketError && (
+        <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-muted-foreground">
+          Live updates are unavailable: {socketError} The board can still be
+          used normally and refreshed manually.
+        </p>
+      )}
 
       {board?.description && (
         <p className="text-sm text-muted-foreground">{board.description}</p>
@@ -500,14 +899,33 @@ function BoardPage() {
         </div>
       )}
 
+      {dragError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
+        >
+          {dragError}
+        </div>
+      )}
+
+      {isReordering && (
+        <p className="text-xs text-muted-foreground" role="status">
+          Saving task position...
+        </p>
+      )}
+
       <Board
         board={board}
         tasks={tasks}
         onAddTask={canCreateTask ? handleOpenTaskForm : undefined}
         onTaskClick={handleOpenTaskDetails}
+        canDragTasks={canCreateTask && !isReordering}
+        draggedTaskId={draggedTaskId}
+        onTaskDragStart={handleTaskDragStart}
+        onTaskDragEnd={handleTaskDragEnd}
+        onTaskDrop={handleTaskDrop}
       />
 
-      {/* Create task modal */}
       <Modal
         isOpen={Boolean(selectedColumn)}
         onClose={handleCloseTaskForm}
@@ -532,7 +950,6 @@ function BoardPage() {
         )}
       </Modal>
 
-      {/* Task details modal */}
       <Modal
         isOpen={
           isLoadingTaskDetails ||

@@ -3,6 +3,7 @@ import {
   MessageCircle,
   UserRound,
   AlertCircle,
+  GripVertical,
 } from "lucide-react";
 
 const PRIORITY_STYLES = {
@@ -25,7 +26,14 @@ function formatDate(date) {
   });
 }
 
-function TaskCard({ task, onClick }) {
+function TaskCard({
+  task,
+  onClick,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
+  isDragging = false,
+}) {
   const priority = task.priority || "medium";
   const dueDate = formatDate(task.dueDate);
   const isOverdue =
@@ -38,16 +46,35 @@ function TaskCard({ task, onClick }) {
   return (
     <button
       type="button"
-      onClick={() => onClick?.(task)}
-      className="w-full rounded-xl border border-border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      draggable={draggable}
+      onClick={() => {
+        if (!isDragging) onClick?.(task);
+      }}
+      onDragStart={(event) => onDragStart?.(event, task)}
+      onDragEnd={onDragEnd}
+      className={`w-full rounded-xl border border-border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        draggable ? "cursor-grab active:cursor-grabbing" : ""
+      } ${isDragging ? "scale-[0.98] opacity-40 ring-2 ring-primary/40" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <h3 className="min-w-0 break-words text-sm font-semibold text-foreground">
-          {task.title}
-        </h3>
+        <div className="flex min-w-0 items-start gap-2">
+          {draggable && (
+            <GripVertical
+              size={16}
+              className="mt-0.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          )}
+
+          <h3 className="min-w-0 break-words text-sm font-semibold text-foreground">
+            {task.title}
+          </h3>
+        </div>
 
         <span
-          className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold capitalize ${PRIORITY_STYLES[priority] || PRIORITY_STYLES.medium}`}
+          className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold capitalize ${
+            PRIORITY_STYLES[priority] || PRIORITY_STYLES.medium
+          }`}
         >
           {priority}
         </span>
