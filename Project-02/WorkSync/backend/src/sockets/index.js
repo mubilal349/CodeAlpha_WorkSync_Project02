@@ -44,6 +44,19 @@ const emitToUser = (userId, event, payload) => {
   return true;
 };
 
+// Broadcast an event to all connected members of a project room.
+const emitToProjectRoom = (workspaceId, projectId, event, payload) => {
+  if (!io) {
+    return false;
+  }
+
+  const room = `workspace:${workspaceId}:project:${projectId}`;
+
+  io.to(room).emit(event, payload);
+
+  return true;
+};
+
 // Close Socket.IO connections during graceful application shutdown.
 const closeSocket = async () => {
   if (!io) {
@@ -58,4 +71,4 @@ const closeSocket = async () => {
   });
 };
 
-export { initializeSocket, getIO, emitToUser, closeSocket };
+export { initializeSocket, getIO, emitToUser, emitToProjectRoom, closeSocket };

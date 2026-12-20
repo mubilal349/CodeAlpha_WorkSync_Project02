@@ -1,3 +1,4 @@
+import { emitToProjectRoom } from "../sockets/index.js";
 import Task from "../models/Task.js";
 import Board from "../models/Board.js";
 import Project from "../models/Project.js";
@@ -16,7 +17,31 @@ const recordTaskActivity = async (activityData) => {
   try {
     await createActivityLog(activityData);
   } catch (error) {
-    console.error("Failed to record task activity.");
+    console.error("Failed to record task activity.", error.message);
+  }
+};
+
+// Broadcast task changes without allowing Socket.IO failures
+// to interrupt successful task operations.
+const broadcastTaskEvent = ({
+  workspaceId,
+  projectId,
+  userId,
+  event,
+  task,
+  metadata = {},
+}) => {
+  try {
+    emitToProjectRoom(workspaceId, projectId, event, {
+      workspaceId: workspaceId.toString(),
+      projectId: projectId.toString(),
+      actorId: userId.toString(),
+      task,
+      metadata,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error(`Failed to broadcast ${event}.`, error.message);
   }
 };
 
@@ -59,7 +84,6 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     throw new ApiError(404, "Project not found.");
   }
 
-  // Retrieve the existing membership, including removed memberships.
   const existingProjectMembership = await ProjectMember.findOne({
     project: projectId,
     user: userId,
@@ -74,8 +98,6 @@ const getProjectAccess = async (workspaceId, projectId, userId) => {
     workspaceMembership.role,
   );
 
-  // Prevent removed project members from regaining access
-  // through workspace-level project visibility.
   if (
     existingProjectMembership?.status === "removed" &&
     !hasWorkspaceAdminAccess
@@ -263,7 +285,17 @@ const createTask = async (workspaceId, projectId, userId, taskData) => {
     },
   });
 
-  return populateTask(Task.findById(task._id));
+  const populatedTask = await populateTask(Task.findById(task._id));
+
+  broadcastTaskEvent({
+    workspaceId,
+    projectId,
+    userId,
+    event: "task:created",
+    task: populatedTask,
+  });
+
+  return populatedTask;
 };
 
 // Get all tasks in a project with filters and pagination.
@@ -484,7 +516,23 @@ const updateTask = async (
     }
   }
 
-  return populateTask(Task.findById(task._id));
+  const populatedTask = await populateTask(Task.findById(task._id));
+
+  if (changedFields.length > 0) {
+    broadcastTaskEvent({
+      workspaceId,
+      projectId,
+      userId,
+      event: "task:updated",
+      task: populatedTask,
+      metadata: {
+        changedFields,
+        changes,
+      },
+    });
+  }
+
+  return populatedTask;
 };
 
 // Move a task to another board column.
@@ -617,7 +665,27 @@ const moveTask = async (
     }
   }
 
-  return populateTask(Task.findById(task._id));
+  const populatedTask = await populateTask(Task.findById(task._id));
+
+  if (taskWasMoved) {
+    broadcastTaskEvent({
+      workspaceId,
+      projectId,
+      userId,
+      event: "task:moved",
+      task: populatedTask,
+      metadata: {
+        previousColumnId,
+        newColumnId: targetColumnId,
+        previousOrder,
+        newOrder: targetOrder,
+        previousStatus,
+        newStatus: task.status,
+      },
+    });
+  }
+
+  return populatedTask;
 };
 
 // Assign or replace task assignees.
@@ -732,7 +800,23 @@ const assignTask = async (
     }
   }
 
-  return populateTask(Task.findById(task._id));
+  const populatedTask = await populateTask(Task.findById(task._id));
+
+  if (hasChanged) {
+    broadcastTaskEvent({
+      workspaceId,
+      projectId,
+      userId,
+      event: "task:assigned",
+      task: populatedTask,
+      metadata: {
+        previousAssignees,
+        newAssignees,
+      },
+    });
+  }
+
+  return populatedTask;
 };
 
 // Reorder tasks within a board column.
@@ -846,7 +930,7 @@ const reorderTasks = async (
     );
   }
 
-  return populateTask(
+  const reorderedTaskList = await populateTask(
     Task.find({
       workspace: workspaceId,
       project: projectId,
@@ -854,6 +938,25 @@ const reorderTasks = async (
       isArchived: false,
     }).sort({ order: 1 }),
   );
+
+  if (reorderedTasks.length > 0) {
+    broadcastTaskEvent({
+      workspaceId,
+      projectId,
+      userId,
+      event: "task:reordered",
+      task: reorderedTaskList,
+      metadata: {
+        columnId: column._id.toString(),
+        reorderedTasks: reorderedTasks.map((item) => ({
+          taskId: item.taskId,
+          order: item.order,
+        })),
+      },
+    });
+  }
+
+  return reorderedTaskList;
 };
 
 // Archive a task instead of permanently deleting it.
@@ -893,6 +996,18 @@ const deleteTask = async (workspaceId, projectId, taskId, userId) => {
     metadata: {
       title: task.title,
       columnId: task.column,
+    },
+  });
+
+  broadcastTaskEvent({
+    workspaceId,
+    projectId,
+    userId,
+    event: "task:archived",
+    task,
+    metadata: {
+      title: task.title,
+      columnId: task.column.toString(),
     },
   });
 
