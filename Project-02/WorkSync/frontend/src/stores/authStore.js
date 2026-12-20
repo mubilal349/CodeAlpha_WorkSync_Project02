@@ -181,6 +181,25 @@ const useAuthStore = create((set, get) => ({
     }
   },
 
+  // Synchronize updated user information across the application.
+  updateUser: (userData) => {
+    const currentUser = get().user;
+
+    const updatedUser = {
+      ...currentUser,
+      ...userData,
+    };
+
+    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+
+    set({
+      user: updatedUser,
+      error: null,
+    });
+
+    return updatedUser;
+  },
+
   // Clear the current session.
   logout: () => {
     clearSession();

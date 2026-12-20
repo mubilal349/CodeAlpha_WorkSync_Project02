@@ -20,6 +20,8 @@ import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
 import WorkspaceDetailsPage from "../pages/workspace/WorkspaceDetailsPage";
 import WorkspaceSettingsPage from "../pages/workspace/WorkspaceSettingsPage";
 
+import ProfileSettingsPage from "../pages/settings/ProfileSettingsPage";
+
 function PlaceholderPage({ title, description }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
@@ -65,7 +67,6 @@ function AppRoutes() {
 
         <Route element={<AppLayout />}>
           <Route path={ROUTES.DASHBOARD} element={<DashboardPage />} />
-
           <Route path={ROUTES.WORKSPACES} element={<WorkspacesPage />} />
 
           <Route
@@ -86,8 +87,12 @@ function AppRoutes() {
           />
 
           <Route path={ROUTES.BOARD} element={<BoardPage />} />
-
           <Route path={ROUTES.MY_TASKS} element={<MyTasksPage />} />
+
+          <Route
+            path={ROUTES.PROFILE_SETTINGS}
+            element={<ProfileSettingsPage />}
+          />
 
           <Route
             path={ROUTES.ACCOUNT_SETTINGS}
@@ -110,4 +115,3 @@ function AppRoutes() {
 }
 
 export default AppRoutes;
-

@@ -13,6 +13,7 @@ function useAuth() {
   const logout = useAuthStore((state) => state.logout);
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
   const fetchCurrentUser = useAuthStore((state) => state.fetchCurrentUser);
+  const updateUser = useAuthStore((state) => state.updateUser);
   const clearError = useAuthStore((state) => state.clearError);
 
   return {
@@ -27,6 +28,7 @@ function useAuth() {
     logout,
     initializeAuth,
     fetchCurrentUser,
+    updateUser,
     clearError,
   };
 }
