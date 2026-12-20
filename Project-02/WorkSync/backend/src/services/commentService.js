@@ -9,6 +9,7 @@ import { NOTIFICATION_TYPES } from "../constants/notifications.js";
 
 import ApiError from "../utils/ApiError.js";
 import { createActivityLog } from "./activityLogService.js";
+import { emitToProjectRoom } from "../sockets/index.js";
 
 // Record activity without interrupting the main comment operation.
 const recordCommentActivity = async (activityData) => {
@@ -19,8 +20,32 @@ const recordCommentActivity = async (activityData) => {
   }
 };
 
-// Verify workspace, project, and project membership.
+// Broadcast comment events without interrupting the main operation.
+const broadcastCommentEvent = ({
+  workspaceId,
+  projectId,
+  taskId,
+  userId,
+  event,
+  comment = null,
+  commentId = null,
+}) => {
+  try {
+    emitToProjectRoom(workspaceId, projectId, event, {
+      workspaceId: workspaceId.toString(),
+      projectId: projectId.toString(),
+      taskId: taskId.toString(),
+      actorId: userId.toString(),
+      comment,
+      commentId: commentId?.toString() || null,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error(`Failed to broadcast ${event}.`, error.message);
+  }
+};
 
+// Verify workspace, project, and project membership.
 const getProjectAccess = async (workspaceId, projectId, userId) => {
   const workspace = await Workspace.findOne({
     _id: workspaceId,
@@ -128,7 +153,6 @@ const populateComment = (query) => {
   return query.populate("author", "name email avatar");
 };
 
-// Create a comment.
 // Create a comment and notify the task's other assignees.
 const createComment = async (
   workspaceId,
@@ -193,7 +217,19 @@ const createComment = async (
     }
   }
 
-  return populateComment(Comment.findById(comment._id));
+  const populatedComment = await populateComment(Comment.findById(comment._id));
+
+  broadcastCommentEvent({
+    workspaceId,
+    projectId,
+    taskId,
+    userId,
+    event: "comment:created",
+    comment: populatedComment,
+    commentId: comment._id,
+  });
+
+  return populatedComment;
 };
 
 // Get comments belonging to a task.
@@ -288,7 +324,19 @@ const updateComment = async (
     description: "Updated a task comment.",
   });
 
-  return populateComment(Comment.findById(comment._id));
+  const populatedComment = await populateComment(Comment.findById(comment._id));
+
+  broadcastCommentEvent({
+    workspaceId,
+    projectId,
+    taskId,
+    userId,
+    event: "comment:updated",
+    comment: populatedComment,
+    commentId: comment._id,
+  });
+
+  return populatedComment;
 };
 
 // Soft-delete a comment.
@@ -332,10 +380,21 @@ const deleteComment = async (
     description: "Deleted a task comment.",
   });
 
-  return {
+  const result = {
     commentId: comment._id,
     deleted: true,
   };
+
+  broadcastCommentEvent({
+    workspaceId,
+    projectId,
+    taskId,
+    userId,
+    event: "comment:deleted",
+    commentId: comment._id,
+  });
+
+  return result;
 };
 
 const commentService = {
