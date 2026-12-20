@@ -9,6 +9,7 @@ import useWorkspaceStore from "../../stores/workspaceStore";
 
 function AppLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -36,27 +37,45 @@ function AppLayout() {
   };
 
   const handleCreateWorkspace = () => {
+    setIsSidebarOpen(false);
     navigate("/workspaces");
+  };
+
+  const handleRetryWorkspaces = () => {
+    clearError();
+
+    fetchWorkspaces({ force: true }).catch(() => {
+      // The store records the error for the UI.
+    });
   };
 
   return (
     <div className="h-dvh overflow-hidden bg-background text-foreground">
-      {/* Fixed sidebar */}
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         currentPath={location.pathname}
         activeWorkspace={activeWorkspace}
+        workspaces={workspaces}
+        onWorkspaceChange={handleWorkspaceChange}
+        onCreateWorkspace={handleCreateWorkspace}
+        isLoading={isLoading}
+        error={error}
+        onRetry={handleRetryWorkspaces}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((previous) => !previous)}
       />
 
-      {/* Main application area */}
-      <div className="flex h-full min-w-0 flex-col lg:pl-64">
-        {/* Fixed navbar */}
+      <div
+        className={`flex h-full min-w-0 flex-col transition-[padding] duration-300 ${
+          isSidebarCollapsed ? "lg:pl-20" : "lg:pl-64"
+        }`}
+      >
         <div className="z-30 shrink-0 border-b border-border bg-background">
           <Navbar onMenuClick={() => setIsSidebarOpen(true)} />
         </div>
 
-        {/* Mobile workspace switcher */}
+        {/* Mobile workspace selector */}
         <div className="shrink-0 border-b border-border bg-background px-4 py-3 sm:px-6 lg:hidden">
           <WorkspaceSwitcher
             workspaces={workspaces}
@@ -65,14 +84,11 @@ function AppLayout() {
             onCreateWorkspace={handleCreateWorkspace}
             isLoading={isLoading}
             error={error}
-            onRetry={() => {
-              clearError();
-              fetchWorkspaces({ force: true }).catch(() => {});
-            }}
+            onRetry={handleRetryWorkspaces}
           />
         </div>
 
-        {/* Independently scrollable page content */}
+        {/* Page content */}
         <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">
           <div className="mx-auto w-full max-w-7xl">
             <Outlet />

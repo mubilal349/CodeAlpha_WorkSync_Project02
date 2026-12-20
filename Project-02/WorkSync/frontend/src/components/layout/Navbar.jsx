@@ -56,44 +56,47 @@ function Navbar({ onMenuClick }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur-md sm:px-6">
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+      {/* Left: mobile menu and brand */}
+      <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onMenuClick}
           aria-label="Open navigation"
-          className="rounded-lg p-2 text-muted-foreground hover:bg-muted lg:hidden"
+          className="rounded-xl p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
         >
-          <Menu size={20} />
+          <Menu size={21} />
         </button>
 
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-11 items-center justify-center overflow-hidden rounded-xl">
-            <img
-              src="/images/worksync-logo-3.svg"
-              alt="Logo"
-              className="size-full object-cover"
-            />
-          </div>
+        <div
+          aria-label="WorkSync dashboard"
+          className="flex min-w-0 items-center gap-2.5 rounded-lg"
+        >
+          <img
+            src="/images/worksync-logo-3.svg"
+            alt="WorkSync"
+            className="size-9 shrink-0 object-contain"
+          />
 
-          <div>
-            <h1 className="text-base font-bold tracking-tight text-foreground">
+          <div className="min-w-0">
+            <h1 className="text-base font-bold leading-tight tracking-tight text-foreground">
               WorkSync
             </h1>
-            <p className="hidden text-[10px] text-muted-foreground sm:block">
+            <p className="hidden text-[10px] leading-tight text-muted-foreground sm:block">
               Better teamwork, together.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      {/* Right: actions and account menu */}
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={toggleTheme}
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-          title="Toggle theme"
-          className="rounded-xl p-2.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          className="flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
         </button>
@@ -102,26 +105,39 @@ function Navbar({ onMenuClick }) {
           type="button"
           aria-label="Notifications"
           title="Notifications"
-          className="relative rounded-xl p-2.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          className="relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <Bell size={19} />
         </button>
 
-        <div className="relative ml-1" ref={profileRef}>
+        <div className="mx-1 h-7 w-px bg-border" />
+
+        <div className="relative" ref={profileRef}>
           <button
             type="button"
             onClick={() => setIsProfileOpen((previous) => !previous)}
             aria-label="Open profile menu"
             aria-expanded={isProfileOpen}
             aria-haspopup="menu"
-            className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-muted"
+            className={`flex items-center gap-2 rounded-xl p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isProfileOpen ? "bg-muted" : "hover:bg-muted"
+            }`}
           >
-            <div className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+            <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary ring-1 ring-primary/15">
               {userInitial}
-            </div>
+            </span>
+
+            <span className="hidden max-w-32 text-left sm:block">
+              <span className="block truncate text-xs font-semibold text-foreground">
+                {userName}
+              </span>
+              <span className="block text-[10px] text-muted-foreground">
+                My account
+              </span>
+            </span>
 
             <ChevronDown
-              size={16}
+              size={15}
               className={`hidden text-muted-foreground transition-transform sm:block ${
                 isProfileOpen ? "rotate-180" : ""
               }`}
@@ -131,13 +147,15 @@ function Navbar({ onMenuClick }) {
           {isProfileOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-full z-50 mt-3 w-72 overflow-hidden rounded-2xl border border-border bg-card shadow-xl shadow-black/10"
+              aria-label="Account menu"
+              className="absolute right-0 top-full z-50 mt-3 w-[min(18rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-xl shadow-black/10"
             >
+              {/* User information */}
               <div className="border-b border-border p-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-bold text-primary">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-bold text-primary ring-1 ring-primary/15">
                     {userInitial}
-                  </div>
+                  </span>
 
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
@@ -150,15 +168,16 @@ function Navbar({ onMenuClick }) {
                 </div>
               </div>
 
-              <div className="p-2">
+              {/* Account actions */}
+              <div className="space-y-1 p-2">
                 <Link
-                  to={ROUTES.PROFILE_SETTINGS}
+                  to={ROUTES.ACCOUNT_SETTINGS}
                   onClick={() => setIsProfileOpen(false)}
                   role="menuitem"
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
                 >
                   <UserRound size={17} className="text-muted-foreground" />
-                  My Profile
+                  My Account
                 </Link>
 
                 <Link
@@ -172,16 +191,17 @@ function Navbar({ onMenuClick }) {
                 </Link>
               </div>
 
+              {/* Logout */}
               <div className="border-t border-border p-2">
                 <button
                   type="button"
                   onClick={handleLogout}
                   role="menuitem"
-                  className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-danger transition-all duration-200 hover:bg-danger hover:text-danger-foreground hover:shadow-sm active:scale-[0.98]"
+                  className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-danger transition hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
                 >
                   <LogOut
                     size={17}
-                    className="transition-transform duration-200 group-hover:translate-x-1"
+                    className="transition-transform duration-200 group-hover:translate-x-0.5"
                   />
                   Log out
                 </button>
