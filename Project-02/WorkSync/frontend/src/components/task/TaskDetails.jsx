@@ -117,6 +117,7 @@ function TaskDetails({
   canEditTask = false,
   onTaskUpdated,
   onTaskDeleted,
+  commentEvent,
 }) {
   const [activeTab, setActiveTab] = useState("comments");
   const [isEditing, setIsEditing] = useState(false);
@@ -494,9 +495,11 @@ function TaskDetails({
 
         {activeTab === "comments" ? (
           <TaskComments
+            key={task._id}
             workspaceId={workspaceId}
             projectId={projectId}
             taskId={task._id}
+            commentEvent={commentEvent}
           />
         ) : (
           <TaskActivity

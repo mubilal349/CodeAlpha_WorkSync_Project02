@@ -19,6 +19,7 @@ const PAGE_SIZE = 10;
 
 function getId(value) {
   if (!value) return "";
+
   return String(typeof value === "object" ? value._id || value.id : value);
 }
 
@@ -47,12 +48,34 @@ function getInitials(name = "") {
   );
 }
 
-function TaskComments({ workspaceId, projectId, taskId }) {
+function mergeComments(existing, incoming) {
+  const commentsById = new Map();
+
+  [...existing, ...incoming].forEach((comment) => {
+    const id = getId(comment);
+
+    if (id) {
+      commentsById.set(id, {
+        ...(commentsById.get(id) || {}),
+        ...comment,
+      });
+    }
+  });
+
+  return Array.from(commentsById.values()).sort(
+    (first, second) =>
+      new Date(first.createdAt || 0).getTime() -
+      new Date(second.createdAt || 0).getTime(),
+  );
+}
+
+function TaskComments({ workspaceId, projectId, taskId, commentEvent }) {
   const { user } = useAuth();
 
   const activeWorkspace = useWorkspaceStore((state) => state.activeWorkspace);
 
   const [comments, setComments] = useState([]);
+
   const [pagination, setPagination] = useState({
     page: 1,
     total: 0,
@@ -72,11 +95,13 @@ function TaskComments({ workspaceId, projectId, taskId }) {
   const [error, setError] = useState("");
 
   const currentUserId = getId(user);
+
   const workspaceRole =
     activeWorkspace?.membershipRole || activeWorkspace?.role;
 
   const isWorkspaceAdmin = ["owner", "admin"].includes(workspaceRole);
 
+  // Load comments from the API.
   const loadComments = useCallback(
     async (page = 1, append = false) => {
       if (!workspaceId || !projectId || !taskId) return;
@@ -103,18 +128,21 @@ function TaskComments({ workspaceId, projectId, taskId }) {
 
         const nextComments = result?.comments || [];
 
-        setComments((previous) =>
-          append ? [...previous, ...nextComments] : nextComments,
-        );
+        setComments((previous) => mergeComments(previous, nextComments));
 
-        setPagination(
-          result?.pagination || {
+        setPagination((previous) => {
+          const serverPagination = result?.pagination || {
             page,
             total: nextComments.length,
             totalPages: 1,
             hasNextPage: false,
-          },
-        );
+          };
+
+          return {
+            ...serverPagination,
+            total: Math.max(serverPagination.total || 0, previous.total),
+          };
+        });
       } catch (err) {
         setError(err.message || "Unable to load comments.");
       } finally {
@@ -125,18 +153,121 @@ function TaskComments({ workspaceId, projectId, taskId }) {
     [workspaceId, projectId, taskId],
   );
 
+  // Defer initial loading to avoid synchronous state updates in an effect.
   useEffect(() => {
-    setComments([]);
-    setPagination({
-      page: 1,
-      total: 0,
-      totalPages: 1,
-      hasNextPage: false,
+    let isActive = true;
+
+    Promise.resolve().then(() => {
+      if (isActive) {
+        loadComments(1);
+      }
     });
 
-    loadComments(1);
+    return () => {
+      isActive = false;
+    };
   }, [loadComments]);
 
+  // Process incoming real-time comment events.
+  useEffect(() => {
+    if (!commentEvent?.event || !commentEvent?.payload) {
+      return;
+    }
+
+    let isActive = true;
+
+    const processCommentEvent = () => {
+      if (!isActive) return;
+
+      const { event, payload } = commentEvent;
+
+      if (String(payload.taskId) !== String(taskId)) {
+        return;
+      }
+
+      const incomingComment = payload.comment;
+
+      const incomingId = getId(incomingComment || payload.commentId);
+
+      if (!incomingId) return;
+
+      // A comment was created.
+      if (event === "comment:created" && incomingComment) {
+        const alreadyExists = comments.some(
+          (comment) => getId(comment) === incomingId,
+        );
+
+        setComments((previous) => {
+          const exists = previous.some(
+            (comment) => getId(comment) === incomingId,
+          );
+
+          if (exists) {
+            return previous.map((comment) =>
+              getId(comment) === incomingId
+                ? { ...comment, ...incomingComment }
+                : comment,
+            );
+          }
+
+          return mergeComments(previous, [incomingComment]);
+        });
+
+        if (!alreadyExists) {
+          setPagination((previous) => ({
+            ...previous,
+            total: previous.total + 1,
+          }));
+        }
+
+        return;
+      }
+
+      // A comment was edited.
+      if (event === "comment:updated" && incomingComment) {
+        setComments((previous) =>
+          previous.map((comment) =>
+            getId(comment) === incomingId
+              ? { ...comment, ...incomingComment }
+              : comment,
+          ),
+        );
+
+        return;
+      }
+
+      // A comment was deleted.
+      if (event === "comment:deleted") {
+        const commentExists = comments.some(
+          (comment) => getId(comment) === incomingId,
+        );
+
+        if (commentExists) {
+          setComments((previous) =>
+            previous.filter((comment) => getId(comment) !== incomingId),
+          );
+
+          setPagination((previous) => ({
+            ...previous,
+            total: Math.max(0, previous.total - 1),
+          }));
+        }
+
+        if (editingCommentId === incomingId) {
+          setEditingCommentId(null);
+          setEditingContent("");
+        }
+      }
+    };
+
+    Promise.resolve().then(processCommentEvent);
+
+    return () => {
+      isActive = false;
+    };
+  }, [commentEvent, taskId, comments, editingCommentId]);
+
+  // Create a comment.
   const handleCreateComment = async (event) => {
     event.preventDefault();
 
@@ -158,12 +289,32 @@ function TaskComments({ workspaceId, projectId, taskId }) {
       const newComment = result?.comment || result;
 
       if (newComment?._id) {
-        setComments((previous) => [...previous, newComment]);
+        const commentAlreadyExists = comments.some(
+          (comment) => getId(comment) === getId(newComment),
+        );
 
-        setPagination((previous) => ({
-          ...previous,
-          total: previous.total + 1,
-        }));
+        setComments((previous) => {
+          const exists = previous.some(
+            (comment) => getId(comment) === getId(newComment),
+          );
+
+          if (exists) {
+            return previous.map((comment) =>
+              getId(comment) === getId(newComment)
+                ? { ...comment, ...newComment }
+                : comment,
+            );
+          }
+
+          return mergeComments(previous, [newComment]);
+        });
+
+        if (!commentAlreadyExists) {
+          setPagination((previous) => ({
+            ...previous,
+            total: previous.total + 1,
+          }));
+        }
       } else {
         await loadComments(1);
       }
@@ -176,17 +327,20 @@ function TaskComments({ workspaceId, projectId, taskId }) {
     }
   };
 
+  // Start editing a comment.
   const handleStartEditing = (comment) => {
     setEditingCommentId(getId(comment));
     setEditingContent(comment.content || "");
     setError("");
   };
 
+  // Cancel editing.
   const handleCancelEditing = () => {
     setEditingCommentId(null);
     setEditingContent("");
   };
 
+  // Update a comment.
   const handleUpdateComment = async (commentId) => {
     const trimmedContent = editingContent.trim();
 
@@ -226,6 +380,7 @@ function TaskComments({ workspaceId, projectId, taskId }) {
     }
   };
 
+  // Delete a comment.
   const handleDeleteComment = async (commentId) => {
     if (!commentId || deletingCommentId) return;
 
@@ -246,14 +401,20 @@ function TaskComments({ workspaceId, projectId, taskId }) {
         commentId,
       );
 
+      const commentWasLoaded = comments.some(
+        (comment) => getId(comment) === commentId,
+      );
+
       setComments((previous) =>
         previous.filter((comment) => getId(comment) !== commentId),
       );
 
-      setPagination((previous) => ({
-        ...previous,
-        total: Math.max(0, previous.total - 1),
-      }));
+      if (commentWasLoaded) {
+        setPagination((previous) => ({
+          ...previous,
+          total: Math.max(0, previous.total - 1),
+        }));
+      }
 
       if (editingCommentId === commentId) {
         handleCancelEditing();
@@ -265,6 +426,7 @@ function TaskComments({ workspaceId, projectId, taskId }) {
     }
   };
 
+  // Load the next comments page.
   const handleLoadMore = () => {
     if (!pagination.hasNextPage || loadingMore) return;
 
@@ -335,9 +497,11 @@ function TaskComments({ workspaceId, projectId, taskId }) {
               size={24}
               className="mx-auto text-muted-foreground"
             />
+
             <p className="mt-2 text-sm font-medium text-foreground">
               No comments yet
             </p>
+
             <p className="mt-1 text-xs text-muted-foreground">
               Start the conversation by adding a comment.
             </p>
@@ -378,6 +542,7 @@ function TaskComments({ workspaceId, projectId, taskId }) {
 
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {formatDate(comment.createdAt)}
+
                         {comment.editedAt && (
                           <span className="ml-2 italic">Edited</span>
                         )}

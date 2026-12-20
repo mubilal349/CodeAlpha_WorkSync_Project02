@@ -107,6 +107,7 @@ function BoardPage() {
   const [taskCreationError, setTaskCreationError] = useState("");
 
   const [selectedTask, setSelectedTask] = useState(null);
+  const [commentEvent, setCommentEvent] = useState(null);
   const [isLoadingTaskDetails, setIsLoadingTaskDetails] = useState(false);
   const [taskDetailsError, setTaskDetailsError] = useState("");
 
@@ -373,6 +374,11 @@ function BoardPage() {
     }
   }, []);
 
+  // Forward real-time comment events to the currently open Task Details modal.
+  const handleSocketCommentEvent = useCallback((event, payload) => {
+    setCommentEvent({ event, payload });
+  }, []);
+
   // Connect only after the project and its board have loaded.
   const { socketConnected, socketError } = useSocket({
     workspaceId: activeWorkspace?._id,
@@ -382,6 +388,7 @@ function BoardPage() {
     ),
     onTaskEvent: handleSocketTaskEvent,
     onPresenceEvent: handleSocketPresenceEvent,
+    onCommentEvent: handleSocketCommentEvent,
   });
 
   const currentUserId = String(getUserId(user));
@@ -658,6 +665,7 @@ function BoardPage() {
     if (!activeWorkspace?._id || !projectId || !task?._id) return;
 
     setSelectedTask(null);
+    setCommentEvent(null);
     setTaskDetailsError("");
     setIsLoadingTaskDetails(true);
 
@@ -741,6 +749,7 @@ function BoardPage() {
     if (isLoadingTaskDetails) return;
 
     setSelectedTask(null);
+    setCommentEvent(null);
     setTaskDetailsError("");
   };
 
@@ -1067,6 +1076,7 @@ function BoardPage() {
             onTaskUpdated={handleTaskUpdated}
             onTaskDeleted={handleTaskDeleted}
             members={projectMembers}
+            commentEvent={commentEvent}
           />
         ) : null}
       </Modal>
