@@ -70,7 +70,7 @@ function Navbar({ onMenuClick }) {
         <div className="flex items-center gap-2.5">
           <div className="flex size-11 items-center justify-center overflow-hidden rounded-xl">
             <img
-              src="../images/logo.jpeg"
+              src="/images/worksync-logo-3.svg"
               alt="Logo"
               className="size-full object-cover"
             />
