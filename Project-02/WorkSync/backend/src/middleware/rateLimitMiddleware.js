@@ -48,6 +48,7 @@ const registerRateLimiter = rateLimit({
   limit: 5,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === "test",
 
   handler: (req, res) => {
     return res

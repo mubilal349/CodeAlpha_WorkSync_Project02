@@ -61,6 +61,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    avatarPublicId: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
     bio: {
       type: String,
       default: "",
@@ -95,6 +101,7 @@ const userSchema = new mongoose.Schema(
         delete ret.passwordResetExpires;
         delete ret.emailVerificationToken;
         delete ret.emailVerificationExpires;
+        delete ret.avatarPublicId;
         return ret;
       },
     },

@@ -18,6 +18,7 @@ import commentRoutes from "./routes/commentRoutes.js";
 import activityLogRoutes from "./routes/activityLogRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import myTaskRoutes from "./routes/myTaskRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
 
 import notFoundMiddleware from "./middleware/notFoundMiddleware.js";
 import errorMiddleware from "./middleware/errorMiddleware.js";
@@ -122,6 +123,9 @@ app.use("/api/v1/notifications", notificationRoutes);
 
 // API Tasks routes
 app.use("/api/v1/tasks", myTaskRoutes);
+
+// API User routes
+app.use("/api/v1/users", userRoutes);
 
 // Handle unknown routes
 app.use(notFoundMiddleware);

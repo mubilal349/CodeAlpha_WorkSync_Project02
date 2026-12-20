@@ -12,6 +12,7 @@ export default defineConfig({
       "tests/authPasswordReset.test.js",
       "tests/task.test.js",
       "tests/comment.test.js",
+      "tests/user.test.js",
     ],
 
     setupFiles: ["./tests/setup.js"],
