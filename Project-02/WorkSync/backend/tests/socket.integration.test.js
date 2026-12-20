@@ -1,10 +1,20 @@
 import http from "node:http";
 import jwt from "jsonwebtoken";
 import { io as createClient } from "socket.io-client";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const JWT_SECRET = "worksync_socket_test_secret_key_2026_only";
 const TEST_USER_ID = "65a123456789012345678901";
+const WORKSPACE_ID = "65a123456789012345678902";
+const PROJECT_ID = "65a123456789012345678903";
 
 process.env.NODE_ENV = "test";
 process.env.PORT = "5003";
@@ -19,23 +29,46 @@ vi.mock("../src/models/User.js", () => ({
   },
 }));
 
+vi.mock("../src/models/Workspace.js", () => ({
+  default: {
+    findOne: vi.fn(),
+  },
+}));
+
+vi.mock("../src/models/WorkspaceMember.js", () => ({
+  default: {
+    findOne: vi.fn(),
+  },
+}));
+
+vi.mock("../src/models/Project.js", () => ({
+  default: {
+    findOne: vi.fn(),
+  },
+}));
+
+vi.mock("../src/models/ProjectMember.js", () => ({
+  default: {
+    findOne: vi.fn(),
+  },
+}));
+
 const { default: User } = await import("../src/models/User.js");
+const { default: Workspace } = await import("../src/models/Workspace.js");
+const { default: WorkspaceMember } =
+  await import("../src/models/WorkspaceMember.js");
+const { default: Project } = await import("../src/models/Project.js");
+const { default: ProjectMember } =
+  await import("../src/models/ProjectMember.js");
+
 const { initializeSocket, getIO, closeSocket } =
   await import("../src/sockets/index.js");
 
-describe("Socket.IO authentication", () => {
+describe("Socket.IO authentication and project rooms", () => {
   let server;
   let serverAddress;
 
   beforeAll(async () => {
-    User.findById.mockResolvedValue({
-      _id: { toString: () => TEST_USER_ID },
-      email: "socket-test@example.com",
-      name: "Socket Test User",
-      avatar: null,
-      status: "active",
-    });
-
     server = http.createServer();
     initializeSocket(server);
 
@@ -46,9 +79,52 @@ describe("Socket.IO authentication", () => {
     serverAddress = `http://127.0.0.1:${server.address().port}`;
   });
 
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    User.findById.mockResolvedValue({
+      _id: { toString: () => TEST_USER_ID },
+      email: "socket-test@example.com",
+      name: "Socket Test User",
+      avatar: null,
+      status: "active",
+    });
+
+    Workspace.findOne.mockResolvedValue({
+      _id: WORKSPACE_ID,
+      status: "active",
+    });
+
+    WorkspaceMember.findOne.mockResolvedValue({
+      workspace: WORKSPACE_ID,
+      user: TEST_USER_ID,
+      role: "member",
+      status: "active",
+    });
+
+    Project.findOne.mockResolvedValue({
+      _id: PROJECT_ID,
+      workspace: WORKSPACE_ID,
+      visibility: "private",
+      status: "active",
+    });
+
+    ProjectMember.findOne.mockResolvedValue({
+      project: PROJECT_ID,
+      user: TEST_USER_ID,
+      role: "contributor",
+      status: "active",
+    });
+  });
+
   afterAll(async () => {
     await closeSocket();
   });
+
+  const createToken = () =>
+    jwt.sign({ id: TEST_USER_ID }, JWT_SECRET, {
+      expiresIn: "5m",
+    });
 
   const connectClient = (token) => {
     const client = createClient(serverAddress, {
@@ -59,6 +135,22 @@ describe("Socket.IO authentication", () => {
 
     return client;
   };
+
+  const connectAuthenticatedClient = async () => {
+    const client = connectClient(createToken());
+
+    await new Promise((resolve, reject) => {
+      client.once("connect", resolve);
+      client.once("connect_error", reject);
+    });
+
+    return client;
+  };
+
+  const emitWithAcknowledgment = (client, event, payload) =>
+    new Promise((resolve) => {
+      client.emit(event, payload, resolve);
+    });
 
   const expectConnectionError = async (client) => {
     try {
@@ -80,11 +172,7 @@ describe("Socket.IO authentication", () => {
   };
 
   it("authenticates a user and joins their private room", async () => {
-    const token = jwt.sign({ id: TEST_USER_ID }, JWT_SECRET, {
-      expiresIn: "5m",
-    });
-
-    const client = connectClient(token);
+    const client = connectClient(createToken());
 
     try {
       const connectedEvent = new Promise((resolve, reject) => {
@@ -138,14 +226,211 @@ describe("Socket.IO authentication", () => {
       status: "suspended",
     });
 
-    const token = jwt.sign({ id: TEST_USER_ID }, JWT_SECRET, {
-      expiresIn: "5m",
-    });
-
-    const client = connectClient(token);
+    const client = connectClient(createToken());
 
     const errorMessage = await expectConnectionError(client);
 
     expect(errorMessage).toBe("Your account is currently unavailable.");
+  });
+
+  it("allows an authorized project member to join a project room", async () => {
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(true);
+
+      const room = `workspace:${WORKSPACE_ID}:project:${PROJECT_ID}`;
+
+      expect(response.data.room).toBe(room);
+
+      const roomSockets = await getIO().in(room).fetchSockets();
+
+      expect(roomSockets).toHaveLength(1);
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("rejects invalid workspace or project IDs", async () => {
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: "invalid",
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.message).toBe(
+        "Valid workspace and project IDs are required.",
+      );
+
+      expect(Workspace.findOne).not.toHaveBeenCalled();
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("rejects users without active workspace membership", async () => {
+    WorkspaceMember.findOne.mockResolvedValueOnce(null);
+
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.message).toBe(
+        "You do not have access to this workspace.",
+      );
+
+      expect(Project.findOne).not.toHaveBeenCalled();
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("rejects users explicitly removed from a project", async () => {
+    ProjectMember.findOne.mockResolvedValueOnce({
+      project: PROJECT_ID,
+      user: TEST_USER_ID,
+      status: "removed",
+    });
+
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.message).toBe("You have been removed from this project.");
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("rejects non-members from private projects", async () => {
+    ProjectMember.findOne.mockResolvedValueOnce(null);
+
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.message).toBe("You do not have access to this project.");
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("allows active workspace members to join workspace-visible projects", async () => {
+    Project.findOne.mockResolvedValueOnce({
+      _id: PROJECT_ID,
+      workspace: WORKSPACE_ID,
+      visibility: "workspace",
+      status: "active",
+    });
+
+    ProjectMember.findOne.mockResolvedValueOnce(null);
+
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(true);
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("rejects archived projects", async () => {
+    Project.findOne.mockResolvedValueOnce(null);
+
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.message).toBe("Project not found or unavailable.");
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("allows workspace admins to join private projects", async () => {
+    WorkspaceMember.findOne.mockResolvedValueOnce({
+      workspace: WORKSPACE_ID,
+      user: TEST_USER_ID,
+      role: "admin",
+      status: "active",
+    });
+
+    ProjectMember.findOne.mockResolvedValueOnce(null);
+
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const response = await emitWithAcknowledgment(client, "project:join", {
+        workspaceId: WORKSPACE_ID,
+        projectId: PROJECT_ID,
+      });
+
+      expect(response.success).toBe(true);
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it("allows a user to leave a project room", async () => {
+    const client = await connectAuthenticatedClient();
+
+    try {
+      const joinResponse = await emitWithAcknowledgment(
+        client,
+        "project:join",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(joinResponse.success).toBe(true);
+
+      const leaveResponse = await emitWithAcknowledgment(
+        client,
+        "project:leave",
+        { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID },
+      );
+
+      expect(leaveResponse.success).toBe(true);
+
+      const room = `workspace:${WORKSPACE_ID}:project:${PROJECT_ID}`;
+
+      const roomSockets = await getIO().in(room).fetchSockets();
+
+      expect(roomSockets).toHaveLength(0);
+    } finally {
+      client.disconnect();
+    }
   });
 });
