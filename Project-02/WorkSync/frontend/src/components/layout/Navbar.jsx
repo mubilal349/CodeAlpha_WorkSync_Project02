@@ -15,6 +15,32 @@ import { useTheme } from "../../context/ThemeContext";
 import useAuth from "../../hooks/useAuth";
 import ROUTES from "../../constants/routes";
 
+function UserAvatar({ user, size = "size-9" }) {
+  const [imageError, setImageError] = useState(false);
+
+  const name = user?.fullName || user?.name || user?.email || "User";
+  const initial = name.charAt(0).toUpperCase();
+
+  if (user?.avatar && !imageError) {
+    return (
+      <img
+        src={user.avatar}
+        alt={`${name}'s profile`}
+        onError={() => setImageError(true)}
+        className={`${size} shrink-0 rounded-full border border-border object-cover`}
+      />
+    );
+  }
+
+  return (
+    <span
+      className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary ring-1 ring-primary/15`}
+    >
+      {initial}
+    </span>
+  );
+}
+
 function Navbar({ onMenuClick }) {
   const { theme, toggleTheme } = useTheme();
   const { logout, user } = useAuth();
@@ -24,9 +50,6 @@ function Navbar({ onMenuClick }) {
 
   const userName = user?.fullName || user?.name || "User";
   const userEmail = user?.email || "";
-  const userInitial = (user?.fullName || user?.name || user?.email || "U")
-    .charAt(0)
-    .toUpperCase();
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -54,6 +77,8 @@ function Navbar({ onMenuClick }) {
     setIsProfileOpen(false);
     logout();
   };
+
+  const closeProfileMenu = () => setIsProfileOpen(false);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
@@ -123,9 +148,7 @@ function Navbar({ onMenuClick }) {
               isProfileOpen ? "bg-muted" : "hover:bg-muted"
             }`}
           >
-            <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary ring-1 ring-primary/15">
-              {userInitial}
-            </span>
+            <UserAvatar user={user} />
 
             <span className="hidden max-w-32 text-left sm:block">
               <span className="block truncate text-xs font-semibold text-foreground">
@@ -153,9 +176,7 @@ function Navbar({ onMenuClick }) {
               {/* User information */}
               <div className="border-b border-border p-4">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-bold text-primary ring-1 ring-primary/15">
-                    {userInitial}
-                  </span>
+                  <UserAvatar user={user} size="size-11" />
 
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
@@ -171,18 +192,18 @@ function Navbar({ onMenuClick }) {
               {/* Account actions */}
               <div className="space-y-1 p-2">
                 <Link
-                  to={ROUTES.ACCOUNT_SETTINGS}
-                  onClick={() => setIsProfileOpen(false)}
+                  to={ROUTES.PROFILE_SETTINGS}
+                  onClick={closeProfileMenu}
                   role="menuitem"
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
                 >
                   <UserRound size={17} className="text-muted-foreground" />
-                  My Account
+                  My Profile
                 </Link>
 
                 <Link
                   to={ROUTES.ACCOUNT_SETTINGS}
-                  onClick={() => setIsProfileOpen(false)}
+                  onClick={closeProfileMenu}
                   role="menuitem"
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
                 >

@@ -19,6 +19,7 @@ import WorkspacesPage from "../pages/workspace/WorkspacesPage";
 import AcceptInvitationPage from "../pages/workspace/AcceptInvitationPage";
 import WorkspaceDetailsPage from "../pages/workspace/WorkspaceDetailsPage";
 import WorkspaceSettingsPage from "../pages/workspace/WorkspaceSettingsPage";
+import AccountSettingsPage from "../pages/settings/AccountSettingsPage";
 
 import ProfileSettingsPage from "../pages/settings/ProfileSettingsPage";
 
@@ -96,12 +97,7 @@ function AppRoutes() {
 
           <Route
             path={ROUTES.ACCOUNT_SETTINGS}
-            element={
-              <PlaceholderPage
-                title="Account settings"
-                description="Manage your account preferences."
-              />
-            }
+            element={(element = <AccountSettingsPage />)}
           />
         </Route>
       </Route>
