@@ -8,6 +8,7 @@ import {
   FolderKanban,
   Wifi,
   WifiOff,
+  Users,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -66,6 +67,17 @@ function getTaskOrder(task) {
   return Number.isFinite(Number(task?.order)) ? Number(task.order) : 0;
 }
 
+function getPresenceInitials(name) {
+  if (!name) return "?";
+
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+}
+
 function BoardPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -81,6 +93,7 @@ function BoardPage() {
   const [board, setBoard] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [projectMembers, setProjectMembers] = useState([]);
+  const [activeUsers, setActiveUsers] = useState([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isCreatingBoard, setIsCreatingBoard] = useState(false);
@@ -120,6 +133,7 @@ function BoardPage() {
     setBoard(null);
     setTasks([]);
     setProjectMembers([]);
+    setActiveUsers([]);
     setSelectedTask(null);
     setTaskDetailsError("");
 
@@ -254,8 +268,6 @@ function BoardPage() {
 
     const updatedTaskId = getTaskId(eventTask);
 
-    // A move also changes the order of neighboring tasks in both columns.
-    // Apply those changes before updating the moved task itself.
     if (event === "task:moved") {
       const { previousColumnId, newColumnId, previousOrder, newOrder } =
         payload?.metadata || {};
@@ -295,8 +307,6 @@ function BoardPage() {
         }),
       );
     } else {
-      // Upsert makes the event safe even when the current user also
-      // receives the event after completing a REST operation.
       setTasks((currentTasks) => {
         const existingIndex = currentTasks.findIndex(
           (task) => getTaskId(task) === updatedTaskId,
@@ -314,7 +324,6 @@ function BoardPage() {
       });
     }
 
-    // Keep an open task-details modal synchronized too.
     setSelectedTask((currentTask) => {
       if (getTaskId(currentTask) !== updatedTaskId) {
         return currentTask;
@@ -322,6 +331,46 @@ function BoardPage() {
 
       return { ...currentTask, ...eventTask };
     });
+  }, []);
+
+  // Maintain the active project members from snapshots and live events.
+  const handleSocketPresenceEvent = useCallback((event, payload) => {
+    if (event === "presence:snapshot") {
+      const users = Array.isArray(payload) ? payload : [];
+
+      setActiveUsers(users.filter((activeUser) => activeUser?.userId));
+
+      return;
+    }
+
+    if (event === "presence:joined") {
+      const joinedUser = payload?.user;
+
+      if (!joinedUser?.userId) return;
+
+      setActiveUsers((currentUsers) => {
+        const alreadyPresent = currentUsers.some(
+          (activeUser) =>
+            String(activeUser.userId) === String(joinedUser.userId),
+        );
+
+        if (alreadyPresent) return currentUsers;
+
+        return [...currentUsers, joinedUser];
+      });
+
+      return;
+    }
+
+    if (event === "presence:left") {
+      if (!payload?.userId) return;
+
+      setActiveUsers((currentUsers) =>
+        currentUsers.filter(
+          (activeUser) => String(activeUser.userId) !== String(payload.userId),
+        ),
+      );
+    }
   }, []);
 
   // Connect only after the project and its board have loaded.
@@ -332,6 +381,7 @@ function BoardPage() {
       activeWorkspace?._id && project?._id && board?._id && !isLoading,
     ),
     onTaskEvent: handleSocketTaskEvent,
+    onPresenceEvent: handleSocketPresenceEvent,
   });
 
   const currentUserId = String(getUserId(user));
@@ -418,7 +468,6 @@ function BoardPage() {
     }
   };
 
-  // Start a native browser drag operation.
   const handleTaskDragStart = (event, task) => {
     if (!canCreateTask || isReordering) {
       event.preventDefault();
@@ -443,7 +492,6 @@ function BoardPage() {
     setDraggedTaskId(null);
   };
 
-  // Persist a task drop into the selected column and position.
   const handleTaskDrop = useCallback(
     async (taskId, targetColumnId, targetIndex) => {
       if (
@@ -484,7 +532,6 @@ function BoardPage() {
 
       try {
         if (sourceColumnId === destinationColumnId) {
-          // Reorder within the same column.
           const remainingTasks = sourceTasks.filter(
             (task) => getTaskId(task) !== movingTaskId,
           );
@@ -495,7 +542,6 @@ function BoardPage() {
             insertionIndex = remainingTasks.length;
           }
 
-          // The target index is measured before removing the dragged card.
           if (sourceIndex < insertionIndex) {
             insertionIndex -= 1;
           }
@@ -516,7 +562,6 @@ function BoardPage() {
             reorderedTasks.map((task, index) => [getTaskId(task), index]),
           );
 
-          // Optimistic update: reorder immediately in the current browser.
           setTasks((currentTasks) =>
             currentTasks.map((task) => {
               const nextOrder = orderById.get(getTaskId(task));
@@ -539,8 +584,6 @@ function BoardPage() {
 
           setSuccessMessage("Task order updated.");
         } else {
-          // Cross-column moves are applied by the server and broadcast
-          // to all connected sessions through task:moved.
           const destinationTasks = tasks
             .filter((task) => getColumnId(task.column) === destinationColumnId)
             .sort(
@@ -585,8 +628,6 @@ function BoardPage() {
             );
           }
 
-          // Refresh the authoritative order for the initiating session.
-          // This also covers a temporarily disconnected socket.
           const taskResult = await taskService.getProjectTasks(
             activeWorkspace._id,
             projectId,
@@ -603,7 +644,6 @@ function BoardPage() {
           setSuccessMessage("Task moved successfully.");
         }
       } catch (requestError) {
-        // Restore the previous ordering if persistence fails.
         setTasks(previousTasks);
         setDragError(getErrorMessage(requestError));
       } finally {
@@ -867,6 +907,49 @@ function BoardPage() {
               </>
             )}
           </div>
+
+          {/* Active project members */}
+          {socketConnected && (
+            <div
+              className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5"
+              title={`${activeUsers.length} active project ${
+                activeUsers.length === 1 ? "member" : "members"
+              }`}
+            >
+              <Users size={15} className="shrink-0 text-muted-foreground" />
+
+              <div className="flex items-center -space-x-2">
+                {activeUsers.slice(0, 5).map((activeUser) => (
+                  <div
+                    key={activeUser.userId}
+                    className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-card bg-primary/10 text-[10px] font-semibold text-primary"
+                    title={`${activeUser.name || "Project member"} — Online`}
+                    aria-label={`${activeUser.name || "Project member"} is online`}
+                  >
+                    {activeUser.avatar ? (
+                      <img
+                        src={activeUser.avatar}
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      getPresenceInitials(activeUser.name)
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <span className="whitespace-nowrap text-xs font-medium text-muted-foreground">
+                {activeUsers.length} online
+              </span>
+
+              {activeUsers.length > 5 && (
+                <span className="text-xs text-muted-foreground">
+                  +{activeUsers.length - 5}
+                </span>
+              )}
+            </div>
+          )}
 
           <Button
             variant="secondary"

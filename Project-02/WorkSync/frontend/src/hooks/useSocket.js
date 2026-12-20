@@ -12,17 +12,30 @@ const TASK_EVENTS = [
   "task:archived",
 ];
 
-function useSocket({ workspaceId, projectId, enabled = true, onTaskEvent }) {
+const PRESENCE_EVENTS = ["presence:joined", "presence:left"];
+
+function useSocket({
+  workspaceId,
+  projectId,
+  enabled = true,
+  onTaskEvent,
+  onPresenceEvent,
+}) {
   const token = useAuthStore((state) => state.token);
 
-  const callbackRef = useRef(onTaskEvent);
+  const taskCallbackRef = useRef(onTaskEvent);
+  const presenceCallbackRef = useRef(onPresenceEvent);
 
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState("");
 
   useEffect(() => {
-    callbackRef.current = onTaskEvent;
+    taskCallbackRef.current = onTaskEvent;
   }, [onTaskEvent]);
+
+  useEffect(() => {
+    presenceCallbackRef.current = onPresenceEvent;
+  }, [onPresenceEvent]);
 
   useEffect(() => {
     if (!enabled || !token || !workspaceId || !projectId) {
@@ -36,6 +49,19 @@ function useSocket({ workspaceId, projectId, enabled = true, onTaskEvent }) {
     let isActive = true;
     let hasJoinedRoom = false;
 
+    const handlePresenceEvent = (event, payload) => {
+      if (!isActive) return;
+
+      if (
+        String(payload?.workspaceId) !== String(workspaceId) ||
+        String(payload?.projectId) !== String(projectId)
+      ) {
+        return;
+      }
+
+      presenceCallbackRef.current?.(event, payload);
+    };
+
     const joinProjectRoom = () => {
       if (!isActive) return;
 
@@ -45,6 +71,12 @@ function useSocket({ workspaceId, projectId, enabled = true, onTaskEvent }) {
         if (response?.success) {
           hasJoinedRoom = true;
           setConnectionError("");
+
+          // Initialize active members from the server's authoritative snapshot.
+          presenceCallbackRef.current?.(
+            "presence:snapshot",
+            response.data?.users || [],
+          );
         } else {
           hasJoinedRoom = false;
           setConnectionError(
@@ -65,6 +97,9 @@ function useSocket({ workspaceId, projectId, enabled = true, onTaskEvent }) {
     const handleDisconnect = () => {
       hasJoinedRoom = false;
       setIsConnected(false);
+
+      // Clear stale users. A fresh snapshot arrives after reconnection.
+      presenceCallbackRef.current?.("presence:snapshot", []);
     };
 
     const handleConnectError = (error) => {
@@ -76,18 +111,28 @@ function useSocket({ workspaceId, projectId, enabled = true, onTaskEvent }) {
       );
     };
 
-    const eventHandlers = TASK_EVENTS.map((event) => {
+    const taskEventHandlers = TASK_EVENTS.map((event) => {
       const handler = (payload) => {
         if (!isActive) return;
 
         if (
-          payload?.workspaceId !== String(workspaceId) ||
-          payload?.projectId !== String(projectId)
+          String(payload?.workspaceId) !== String(workspaceId) ||
+          String(payload?.projectId) !== String(projectId)
         ) {
           return;
         }
 
-        callbackRef.current?.(event, payload);
+        taskCallbackRef.current?.(event, payload);
+      };
+
+      socket.on(event, handler);
+
+      return { event, handler };
+    });
+
+    const presenceEventHandlers = PRESENCE_EVENTS.map((event) => {
+      const handler = (payload) => {
+        handlePresenceEvent(event, payload);
       };
 
       socket.on(event, handler);
@@ -113,7 +158,11 @@ function useSocket({ workspaceId, projectId, enabled = true, onTaskEvent }) {
       socket.off("disconnect", handleDisconnect);
       socket.off("connect_error", handleConnectError);
 
-      eventHandlers.forEach(({ event, handler }) => {
+      taskEventHandlers.forEach(({ event, handler }) => {
+        socket.off(event, handler);
+      });
+
+      presenceEventHandlers.forEach(({ event, handler }) => {
         socket.off(event, handler);
       });
 
