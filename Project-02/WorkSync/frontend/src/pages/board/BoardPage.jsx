@@ -10,7 +10,7 @@ import {
   WifiOff,
   Users,
 } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import useWorkspaceStore from "../../stores/workspaceStore";
 import useAuth from "../../hooks/useAuth";
@@ -79,6 +79,7 @@ function getPresenceInitials(name) {
 }
 
 function BoardPage() {
+  const location = useLocation();
   const { projectId } = useParams();
   const navigate = useNavigate();
 
@@ -683,6 +684,29 @@ function BoardPage() {
       setIsLoadingTaskDetails(false);
     }
   };
+
+  useEffect(() => {
+    const taskId = location.state?.openTaskId;
+
+    if (!taskId || isLoading || !project || !board || !activeWorkspace?._id) {
+      return;
+    }
+
+    handleOpenTaskDetails({ _id: taskId });
+
+    navigate(location.pathname, {
+      replace: true,
+      state: {},
+    });
+  }, [
+    location.state,
+    location.pathname,
+    isLoading,
+    project,
+    board,
+    activeWorkspace?._id,
+    navigate,
+  ]);
 
   const handleTaskUpdated = useCallback(
     async (updatedTask) => {

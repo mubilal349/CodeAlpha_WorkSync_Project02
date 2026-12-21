@@ -10,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import NotificationPanel from "./NotificationPanel";
 
 import { useTheme } from "../../context/ThemeContext";
 import useAuth from "../../hooks/useAuth";
@@ -41,7 +42,7 @@ function UserAvatar({ user, size = "size-9" }) {
   );
 }
 
-function Navbar({ onMenuClick }) {
+function Navbar({ onMenuClick, notificationProps }) {
   const { theme, toggleTheme } = useTheme();
   const { logout, user } = useAuth();
 
@@ -132,7 +133,7 @@ function Navbar({ onMenuClick }) {
           title="Notifications"
           className="relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <Bell size={19} />
+          <NotificationPanel {...notificationProps} />
         </button>
 
         <div className="mx-1 h-7 w-px bg-border" />
