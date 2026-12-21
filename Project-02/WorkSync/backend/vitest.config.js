@@ -13,6 +13,7 @@ export default defineConfig({
       "tests/task.test.js",
       "tests/comment.test.js",
       "tests/user.test.js",
+      "tests/notification.test.js",
     ],
 
     setupFiles: ["./tests/setup.js"],
