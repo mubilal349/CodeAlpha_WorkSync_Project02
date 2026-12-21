@@ -9,6 +9,7 @@ import {
   Users,
   Activity,
   MessageCircle,
+  Paperclip,
   AlertCircle,
   Pencil,
   Trash2,
@@ -17,9 +18,9 @@ import {
 } from "lucide-react";
 
 import TaskAssigneeManager from "./TaskAssigneeManager";
-
 import TaskActivity from "./TaskActivity";
 import TaskComments from "./TaskComments";
+import TaskAttachments from "./TaskAttachments";
 import TaskEditForm from "./TaskEditForm";
 import taskService from "../../services/taskService";
 
@@ -197,7 +198,6 @@ function TaskDetails({
     try {
       await taskService.deleteTask(workspaceId, projectId, task._id);
 
-      // Notify the board after the backend confirms deletion.
       await onTaskDeleted?.(task._id);
     } catch (error) {
       setDeleteError(
@@ -463,9 +463,9 @@ function TaskDetails({
         {task.completedAt && <p>Completed: {formatDate(task.completedAt)}</p>}
       </div>
 
-      {/* Comments and activity */}
+      {/* Comments, activity and attachments */}
       <section className="border-t border-border pt-5">
-        <div className="mb-5 flex items-center gap-1 border-b border-border">
+        <div className="mb-5 flex flex-wrap items-center gap-1 border-b border-border">
           <button
             type="button"
             onClick={() => setActiveTab("comments")}
@@ -491,9 +491,22 @@ function TaskDetails({
             <Activity size={16} />
             Activity
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("attachments")}
+            className={`inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
+              activeTab === "attachments"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Paperclip size={16} />
+            Attachments
+          </button>
         </div>
 
-        {activeTab === "comments" ? (
+        {activeTab === "comments" && (
           <TaskComments
             key={task._id}
             workspaceId={workspaceId}
@@ -501,8 +514,19 @@ function TaskDetails({
             taskId={task._id}
             commentEvent={commentEvent}
           />
-        ) : (
+        )}
+
+        {activeTab === "activity" && (
           <TaskActivity
+            workspaceId={workspaceId}
+            projectId={projectId}
+            taskId={task._id}
+          />
+        )}
+
+        {activeTab === "attachments" && (
+          <TaskAttachments
+            key={task._id}
             workspaceId={workspaceId}
             projectId={projectId}
             taskId={task._id}

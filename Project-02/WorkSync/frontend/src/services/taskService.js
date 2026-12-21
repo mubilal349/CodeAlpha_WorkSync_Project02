@@ -84,6 +84,52 @@ const taskService = {
 
     return response.data.data;
   },
+
+  // Task attachments
+  getTaskAttachments: async (workspaceId, projectId, taskId) => {
+    const response = await api.get(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments`,
+    );
+
+    return response.data.data;
+  },
+
+  uploadTaskAttachment: async (
+    workspaceId,
+    projectId,
+    taskId,
+    file,
+    onUploadProgress,
+  ) => {
+    const formData = new FormData();
+    formData.append("attachment", file);
+
+    const response = await api.post(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments`,
+      formData,
+      {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+        onUploadProgress,
+      },
+    );
+
+    return response.data.data;
+  },
+
+  deleteTaskAttachment: async (
+    workspaceId,
+    projectId,
+    taskId,
+    attachmentId,
+  ) => {
+    const response = await api.delete(
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${attachmentId}`,
+    );
+
+    return response.data.data;
+  },
 };
 
 export default taskService;
