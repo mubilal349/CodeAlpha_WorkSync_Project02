@@ -186,7 +186,6 @@ function useSocket({
         socket.emit("project:leave", { workspaceId, projectId });
       }
 
-      socket.disconnect();
       setIsConnected(false);
     };
   }, [enabled, token, workspaceId, projectId]);

@@ -6,6 +6,7 @@ import Sidebar from "./Sidebar";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
 
 import useWorkspaceStore from "../../stores/workspaceStore";
+import useNotifications from "../../hooks/useNotifications";
 
 function AppLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -24,6 +25,9 @@ function AppLayout() {
     (state) => state.setActiveWorkspace,
   );
   const clearError = useWorkspaceStore((state) => state.clearError);
+
+  // Keep notifications active throughout the authenticated application.
+  useNotifications();
 
   useEffect(() => {
     fetchWorkspaces().catch(() => {
