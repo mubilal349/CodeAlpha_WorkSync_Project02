@@ -60,10 +60,12 @@ function NotificationPanel({
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
     document.addEventListener("keydown", handleEscape);
 
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
@@ -104,7 +106,7 @@ function NotificationPanel({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         title="Notifications"
-        className="relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="relative flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Bell size={19} />
 
@@ -119,13 +121,23 @@ function NotificationPanel({
         <section
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 top-full z-50 mt-3 flex max-h-[min(38rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl shadow-black/15 sm:w-[26rem]"
+          className="
+            fixed inset-x-2 top-[4.5rem] z-[100]
+            mx-auto flex max-h-[calc(100dvh-5.5rem)] w-auto
+            flex-col overflow-hidden rounded-2xl
+            border border-border bg-card shadow-2xl shadow-black/15
+            sm:absolute sm:inset-x-auto sm:right-0 sm:top-full
+            sm:mt-3 sm:mx-0 sm:w-[min(26rem,calc(100vw-2rem))]
+            sm:max-h-[min(38rem,calc(100dvh-6rem))]
+          "
         >
-          <header className="flex items-center justify-between border-b border-border px-4 py-4">
-            <div>
+          {/* Header */}
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-3 sm:px-4 sm:py-4">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-foreground">
                 Notifications
               </h2>
+
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {unreadCount > 0
                   ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
@@ -133,7 +145,7 @@ function NotificationPanel({
               </p>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-0.5">
               {unreadCount > 0 && (
                 <button
                   type="button"
@@ -169,7 +181,8 @@ function NotificationPanel({
             </div>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* Notification list */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {isLoading && notifications.length === 0 ? (
               <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
                 <span className="size-7 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
@@ -180,6 +193,7 @@ function NotificationPanel({
             ) : error && notifications.length === 0 ? (
               <div className="px-5 py-10 text-center">
                 <p className="text-sm text-danger">{error}</p>
+
                 <button
                   type="button"
                   onClick={onRefresh}
@@ -193,9 +207,11 @@ function NotificationPanel({
                 <div className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                   <Inbox size={25} />
                 </div>
+
                 <h3 className="mt-4 text-sm font-semibold text-foreground">
                   No notifications yet
                 </h3>
+
                 <p className="mt-1 max-w-56 text-xs leading-5 text-muted-foreground">
                   Updates about your workspaces, projects, and tasks will appear
                   here.
@@ -209,22 +225,22 @@ function NotificationPanel({
                   return (
                     <article
                       key={notification._id}
-                      className={`group relative flex gap-3 px-4 py-4 transition hover:bg-muted/60 ${
+                      className={`group relative flex gap-2.5 px-3 py-3 transition hover:bg-muted/60 sm:gap-3 sm:px-4 sm:py-4 ${
                         !notification.isRead ? "bg-primary/[0.035]" : ""
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => handleNotificationClick(notification)}
-                        className="flex min-w-0 flex-1 gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="flex min-w-0 flex-1 gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3"
                       >
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:size-10">
                           <Icon size={18} />
                         </span>
 
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start justify-between gap-2">
-                            <span className="text-sm font-semibold leading-5 text-foreground">
+                            <span className="break-words text-sm font-semibold leading-5 text-foreground">
                               {notification.title}
                             </span>
 
@@ -233,7 +249,7 @@ function NotificationPanel({
                             )}
                           </span>
 
-                          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                          <span className="mt-1 block break-words text-xs leading-5 text-muted-foreground">
                             {notification.message}
                           </span>
 
@@ -276,8 +292,9 @@ function NotificationPanel({
             )}
           </div>
 
+          {/* Footer */}
           {notifications.length > 0 && (
-            <footer className="border-t border-border px-4 py-3">
+            <footer className="shrink-0 border-t border-border px-3 py-3 sm:px-4">
               <p className="text-center text-[11px] text-muted-foreground">
                 Showing your latest {notifications.length} notifications
               </p>
