@@ -179,3 +179,16 @@ export const taskListSchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
   }),
 });
+
+export const taskAttachmentIdSchema = z.object({
+  body: z.object({}).optional(),
+
+  params: z.object({
+    workspaceId: objectIdSchema,
+    projectId: objectIdSchema,
+    taskId: objectIdSchema,
+    attachmentId: objectIdSchema,
+  }),
+
+  query: z.object({}).optional(),
+});

@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { protect } from "../middleware/authMiddleware.js";
 import validateMiddleware from "../middleware/validateMiddleware.js";
+import uploadTaskAttachment from "../middleware/attachmentUploadMiddleware.js";
 
 import {
   createTaskSchema,
@@ -11,6 +12,7 @@ import {
   reorderTasksSchema,
   taskIdSchema,
   taskListSchema,
+  taskAttachmentIdSchema,
 } from "../validators/taskValidator.js";
 
 import {
@@ -24,31 +26,53 @@ import {
   deleteTask,
 } from "../controllers/taskController.js";
 
+import {
+  uploadTaskAttachment as uploadTaskAttachmentController,
+  getTaskAttachments,
+  deleteTaskAttachment,
+} from "../controllers/taskAttachmentController.js";
+
 const router = Router({ mergeParams: true });
 
-// All task routes require authentication.
 router.use(protect);
 
 // Create a task.
 router.post("/", validateMiddleware(createTaskSchema), createTask);
 
-// Get all tasks in a project with optional filters.
+// List project tasks.
 router.get("/", validateMiddleware(taskListSchema), getProjectTasks);
 
-// Reorder tasks within a column.
+// Reorder tasks.
 router.patch("/reorder", validateMiddleware(reorderTasksSchema), reorderTasks);
 
-// Get, update, or archive an individual task.
+// Task attachment management.
+router
+  .route("/:taskId/attachments")
+  .get(validateMiddleware(taskIdSchema), getTaskAttachments)
+  .post(
+    validateMiddleware(taskIdSchema),
+    uploadTaskAttachment,
+    uploadTaskAttachmentController,
+  );
+
+// Delete a specific attachment.
+router.delete(
+  "/:taskId/attachments/:attachmentId",
+  validateMiddleware(taskAttachmentIdSchema),
+  deleteTaskAttachment,
+);
+
+// Individual task operations.
 router
   .route("/:taskId")
   .get(validateMiddleware(taskIdSchema), getTask)
   .patch(validateMiddleware(updateTaskSchema), updateTask)
   .delete(validateMiddleware(taskIdSchema), deleteTask);
 
-// Move a task to another board column.
+// Move task.
 router.patch("/:taskId/move", validateMiddleware(moveTaskSchema), moveTask);
 
-// Replace task assignees.
+// Assign task members.
 router.patch(
   "/:taskId/assign",
   validateMiddleware(assignTaskSchema),
